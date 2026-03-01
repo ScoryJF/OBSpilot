@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ma Régie OBS</title>
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: white;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            background: #2b2b2b;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        h1 { text-align: center; color: #3a96dd; }
+
+        /* Section Connexion */
+        .login-box {
+            background: #333;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        input {
+            width: 90%;
+            padding: 10px;
+            margin: 5px 0;
+            background: #444;
+            border: 1px solid #555;
+            color: white;
+            border-radius: 4px;
+        }
+
+        /* Grille de contrôle */
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        button {
+            padding: 15px;
+            font-size: 16px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.7; }
+
+        .btn-scene { background-color: #4caf50; color: white; }
+        .btn-stream-off { background-color: #f44336; color: white; }
+        .btn-stream-on { background-color: #ff9800; color: black; }
+        .btn-record { background-color: #2196f3; color: white; }
+
+        #status {
+            margin-top: 20px;
+            text-align: center;
+            font-weight: bold;
+            color: #aaa;
+        }
+        .scene-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+    </style>
+    <!-- Importation de la librairie obs-websocket-js via CDN -->
+    <script src="https://unpkg.com/obs-websocket-js@5.0.3/dist/obs-websocket.min.js"></script>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Panel de Contrôle OBS</h1>
+
+        <!-- Zone de Connexion -->
+        <div class="login-box">
+            <input type="text" id="ip" placeholder="IP (ex: localhost)" value="localhost">
+            <input type="number" id="port" placeholder="Port (ex: 4455)" value="4455">
+            <input type="password" id="password" placeholder="Mot de passe">
+            <button onclick="connectOBS()" style="width:100%; background:#555;">Se Connecter</button>
+        </div>
+
+        <!-- Status -->
+        <div id="status">Déconnecté</div>
+
+        <hr style="border-color:#444; margin: 20px 0;">
+
+        <!-- Boutons de Scène -->
+        <h3>Scènes</h3>
+        <div class="scene-list" id="sceneButtons">
+            <p style="color:#777; font-size:12px;">Connectez-vous pour voir les scènes...</p>
+        </div>
+
+        <!-- Boutons Principaux -->
+        <h3>Actions</h3>
+        <div class="controls">
+            <button id="btnStream" class="btn-stream-off" onclick="toggleStream()">Démarrer Stream</button>
+            <button id="btnRecord" class="btn-record" onclick="toggleRecord()">Enregistrement</button>
+        </div>
+    </div>
+
+    <script>
+        const obs = new OBSWebSocket();
+        const statusDiv = document.getElementById('status');
+        const btnStream = document.getElementById('btnStream');
+
+        // Fonction de connexion
+        async function connectOBS() {
+            const ip = document.getElementById('ip').value;
+            const port = document.getElementById('port').value;
+            const pass = document.getElementById('password').value;
+
+            try {
+                // Tentative de connexion
+                await obs.connect(`ws://${ip}:${port}`, pass);
+                statusDiv.innerText = "Connecté !";
+                statusDiv.style.color = "#4caf50";
+
+                // Récupérer la liste des scènes
+                getScenes();
+            } catch (error) {
+                console.error("Erreur de connexion :", error);
+                statusDiv.innerText = "Erreur : " + error.code + " (Vérifiez IP/Mot de passe)";
+                statusDiv.style.color = "#f44336";
+            }
+        }
+
+        // Écouter les événements OBS (pour mettre à jour les boutons si l'état change)
+        obs.on('StreamStateChanged', data => {
+            updateStreamButton(data.outputActive);
+        });
+
+        obs.on('RecordStateChanged', data => {
+            updateRecordButton(data.outputActive);
+        });
+
+        // Récupérer et afficher les scènes
+        async function getScenes() {
+            const scenes = await obs.call('GetSceneList');
+            const container = document.getElementById('sceneButtons');
+            container.innerHTML = ''; // Vider le conteneur
+
+            scenes.scenes.forEach(scene => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-scene';
+                btn.innerText = scene.sceneName;
+                btn.onclick = () => changeScene(scene.sceneName);
+                container.appendChild(btn);
+            });
+        }
+
+        // Changer de scène
+        async function changeScene(sceneName) {
+            await obs.call('SetCurrentProgramScene', { sceneName: sceneName });
+            console.log("Changement de scène :", sceneName);
+        }
+
+        // Démarrer / Arrêter le Stream
+        async function toggleStream() {
+            try {
+                await obs.call('ToggleStream');
+            } catch(e) { console.error(e); }
+        }
+
+        // Démarrer / Arrêter l'Enregistrement
+        async function toggleRecord() {
+            try {
+                await obs.call('ToggleRecord');
+            } catch(e) { console.error(e); }
+        }
+
+        // Mise à jour visuelle des boutons
+        function updateStreamButton(isStreaming) {
+            if (isStreaming) {
+                btnStream.innerText = "Arrêter Stream";
+                btnStream.className = "btn-stream-on";
+            } else {
+                btnStream.innerText = "Démarrer Stream";
+                btnStream.className = "btn-stream-off";
+            }
+        }
+
+        function updateRecordButton(isRecording) {
+            const btnRec = document.getElementById('btnRecord');
+            if (isRecording) {
+                btnRec.innerText = "Stopper Enregistrement";
+                btnRec.style.backgroundColor = "#ff5722";
+            } else {
+                btnRec.innerText = "Enregistrement";
+                btnRec.style.backgroundColor = "#2196f3";
+            }
+        }
+    </script>
+</body>
+</html>
