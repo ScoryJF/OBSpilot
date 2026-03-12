@@ -90,6 +90,16 @@ def test_summary_with_slide_deck():
     assert summary.current_slide_index == 3
 
 
+def test_summary_expose_with_slides_has_positive_total():
+    """Régression : un exposé chargé avec des slides doit avoir total_slides > 0."""
+    session = _make_session(slide=0)
+    deck = _make_slide_deck(count=2, is_expose=True)
+    summary = build_session_summary(session, slide_deck=deck)
+
+    assert summary.total_slides == 2
+    assert summary.expose_loaded is True
+
+
 def test_summary_obs_disconnected():
     session = _make_session()
     obs = _make_obs_client(connected=False, scene=None)

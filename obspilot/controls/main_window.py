@@ -438,6 +438,7 @@ class ControlWindow(QMainWindow):
             if len(self.slide_deck) > 0:
                 self._goto_slide(0)
             self._statusbar.showMessage(f"Chargé {len(self.slide_deck)} slides")
+            self._refresh_diagnostics()
 
     def _goto_slide(self, index: int):
         if 0 <= index < len(self.slide_deck):
@@ -553,6 +554,7 @@ class ControlWindow(QMainWindow):
         if len(self.slide_deck) > 0:
             self._goto_slide(0)
         self._statusbar.showMessage(f"Exposé « {detail.name} » — {len(self.slide_deck)} slides")
+        self._refresh_diagnostics()
 
     def _add_slide_to_expose(self):
         """Ajoute une image à l'exposé actuellement ouvert."""
@@ -674,6 +676,7 @@ class ControlWindow(QMainWindow):
         if len(self.slide_deck) > 0:
             idx = min(self.session.current_slide, len(self.slide_deck) - 1)
             self._timeline.set_current(idx)
+        self._refresh_diagnostics()
 
     # -- Diagnostics -------------------------------------------------------
 
