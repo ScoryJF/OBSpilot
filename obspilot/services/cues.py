@@ -66,6 +66,17 @@ def format_cue(cue: SlideCue) -> str:
     return f"{icon} {cue.cue_type.value}"
 
 
+def format_slide_cues(cues: list[SlideCue], slide_index: int | None = None) -> str:
+    """Formate les repères d'une slide pour affichage."""
+    if not cues:
+        return ""
+    header = "Repères" if slide_index is None else f"Repères (slide {slide_index + 1})"
+    lines = [header]
+    for c in cues:
+        lines.append(f"  {format_cue(c)}")
+    return "\n".join(lines)
+
+
 class CueSheet:
     """
     Collection de repères indexés par position de slide.

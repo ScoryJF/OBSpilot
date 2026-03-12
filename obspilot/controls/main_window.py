@@ -30,6 +30,7 @@ from obspilot.controls.timeline_bar import TimelineBar
 from obspilot.models.session import ContentSource, LayoutMode, Session
 from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
+from obspilot.services.cues import CueSheet, format_slide_cues
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
 from obspilot.services.next_action import determine_next_action, format_next_action
 from obspilot.services.presentation_mode import determine_mode_with_history, format_mode, PresentationMode
@@ -76,6 +77,7 @@ class ControlWindow(QMainWindow):
         """)
 
         self._previous_mode: PresentationMode | None = None
+        self.cue_sheet = CueSheet()
 
         self._build_ui()
         self._connect_signals()
@@ -285,7 +287,7 @@ class ControlWindow(QMainWindow):
 
         # Docks
         # Timeline
-        self._timeline = TimelineBar(self.slide_deck)
+        self._timeline = TimelineBar(self.slide_deck, cue_sheet=self.cue_sheet)
         timeline_dock = QDockWidget("Timeline")
         timeline_dock.setWidget(self._timeline)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, timeline_dock)
@@ -705,9 +707,15 @@ class ControlWindow(QMainWindow):
         mode = determine_mode_with_history(summary, self._previous_mode)
         self._previous_mode = mode
 
+        # Cues de la slide courante
+        cue_text = self._format_current_cues(summary)
+
         if not parts:
+            tip = format_mode(mode)
+            if cue_text:
+                tip = f"{tip}\n\n{cue_text}"
             self._diag_label.setText("")
-            self._diag_label.setToolTip(format_mode(mode))
+            self._diag_label.setToolTip(tip)
             self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
             self._update_action_button(None)
             return
@@ -723,9 +731,12 @@ class ControlWindow(QMainWindow):
         self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
         self._diag_label.setText(" | ".join(parts))
 
-        # Tooltip : mode + action suivante + diagnostics + recommandations
+        # Tooltip : mode + cues + action suivante + diagnostics + recommandations
         action = determine_next_action(summary)
-        tooltip_parts = [format_mode(mode), format_next_action(action)]
+        tooltip_parts = [format_mode(mode)]
+        if cue_text:
+            tooltip_parts.append(cue_text)
+        tooltip_parts.append(format_next_action(action))
         if warnings:
             tooltip_parts.append(format_warnings(warnings))
         if recs:
@@ -734,6 +745,16 @@ class ControlWindow(QMainWindow):
 
         # Bouton action rapide
         self._update_action_button(action)
+
+    def _format_current_cues(self, summary) -> str:
+        """Retourne le texte des cues pour la slide courante, ou ''."""
+        idx = summary.current_slide_index
+        if idx is None:
+            return ""
+        cues = self.cue_sheet.get(idx)
+        if not cues:
+            return ""
+        return format_slide_cues(cues, idx)
 
     # Actions actionnables depuis le bouton (source_id → label bouton)
     _ACTIONABLE = {

@@ -7,6 +7,7 @@ from obspilot.services.cues import (
     cue_color,
     cue_icon,
     format_cue,
+    format_slide_cues,
 )
 
 
@@ -61,6 +62,35 @@ class TestCueDisplay:
         cue = SlideCue(CueType.MARKER)
         text = format_cue(cue)
         assert "marker" in text
+
+
+# --- Tests format_slide_cues -----------------------------------------------
+
+class TestFormatSlideCues:
+
+    def test_empty_list(self):
+        assert format_slide_cues([]) == ""
+
+    def test_single_cue_with_index(self):
+        cues = [SlideCue(CueType.PAUSE, "Questions")]
+        text = format_slide_cues(cues, slide_index=2)
+        assert "slide 3" in text
+        assert "Questions" in text
+
+    def test_single_cue_no_index(self):
+        cues = [SlideCue(CueType.MARKER, "intro")]
+        text = format_slide_cues(cues)
+        assert "Repères" in text
+        assert "intro" in text
+
+    def test_multiple_cues(self):
+        cues = [
+            SlideCue(CueType.LAYOUT_CHANGE, "split"),
+            SlideCue(CueType.CAMERA_TOGGLE, "caméra on"),
+        ]
+        text = format_slide_cues(cues, slide_index=0)
+        assert "split" in text
+        assert "caméra on" in text
 
 
 # --- Tests CueSheet -------------------------------------------------------
