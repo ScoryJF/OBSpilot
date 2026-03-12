@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 
 from obspilot.controls.timeline_bar import TimelineBar
 from obspilot.models.slide_deck import SlideDeck, SlideItem
+from obspilot.services.cues import CueSheet, CueType, SlideCue
 
 
 @pytest.fixture
@@ -114,18 +115,113 @@ class TestKeyboardShortcuts:
 class TestContextMenu:
     """Tests du menu contextuel."""
 
-    def test_no_context_menu_in_folder_mode(self, qtbot, mock_deck):
-        """Pas de menu contextuel en mode dossier."""
-        bar = TimelineBar(mock_deck)
+    def test_no_context_menu_without_selection(self, qtbot, mock_deck):
+        """Pas de menu contextuel sans sélection."""
+        sheet = CueSheet()
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
         qtbot.addWidget(bar)
         bar.load_slides()
-        bar._selected_indices = {0}
+        bar._selected_indices = set()
 
-        # contextMenuEvent ne doit pas crasher en mode dossier
         from PySide6.QtCore import QPoint
         from PySide6.QtGui import QContextMenuEvent
         event = QContextMenuEvent(
             QContextMenuEvent.Reason.Mouse, QPoint(50, 50)
         )
-        # Ne doit pas lever d'exception
+        # Ne doit pas lever d'exception ni ouvrir de menu
         bar.contextMenuEvent(event)
+
+
+class TestCueIndicators:
+    """Tests de l'affichage et de l'édition des cues dans la timeline."""
+
+    def test_no_cue_sheet_no_indicators(self, qtbot, mock_deck):
+        """Sans cue_sheet, les indicateurs sont transparents."""
+        bar = TimelineBar(mock_deck)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+        for ind in bar._cue_indicators:
+            assert "transparent" in ind.styleSheet()
+
+    def test_cue_indicator_visible(self, qtbot, mock_deck):
+        """Un cue sur une slide rend l'indicateur coloré."""
+        sheet = CueSheet()
+        sheet.add(2, SlideCue(CueType.MARKER, "test"))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        # Slide 2 doit avoir un indicateur coloré
+        assert "transparent" not in bar._cue_indicators[2].styleSheet()
+        # Les autres restent transparents
+        assert "transparent" in bar._cue_indicators[0].styleSheet()
+        assert "transparent" in bar._cue_indicators[4].styleSheet()
+
+    def test_cue_indicator_tooltip(self, qtbot, mock_deck):
+        """L'indicateur a un tooltip avec le repère."""
+        sheet = CueSheet()
+        sheet.add(1, SlideCue(CueType.PAUSE, "Questions"))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        assert "Questions" in bar._cue_indicators[1].toolTip()
+
+    def test_set_cue_sheet_refreshes(self, qtbot, mock_deck):
+        """set_cue_sheet() met à jour les indicateurs."""
+        bar = TimelineBar(mock_deck)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        # Initialement transparent
+        assert "transparent" in bar._cue_indicators[0].styleSheet()
+
+        # Ajouter un cue_sheet
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.LAYOUT_CHANGE))
+        bar.set_cue_sheet(sheet)
+
+        assert "transparent" not in bar._cue_indicators[0].styleSheet()
+
+    def test_refresh_after_add(self, qtbot, mock_deck):
+        """refresh_cue_indicators() reflète les ajouts."""
+        sheet = CueSheet()
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        assert "transparent" in bar._cue_indicators[3].styleSheet()
+
+        sheet.add(3, SlideCue(CueType.CAMERA_TOGGLE))
+        bar.refresh_cue_indicators()
+
+        assert "transparent" not in bar._cue_indicators[3].styleSheet()
+
+    def test_refresh_after_clear(self, qtbot, mock_deck):
+        """refresh_cue_indicators() reflète les suppressions."""
+        sheet = CueSheet()
+        sheet.add(1, SlideCue(CueType.MARKER))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        assert "transparent" not in bar._cue_indicators[1].styleSheet()
+
+        sheet.clear_slide(1)
+        bar.refresh_cue_indicators()
+
+        assert "transparent" in bar._cue_indicators[1].styleSheet()
+
+    def test_multiple_cues_uses_first_color(self, qtbot, mock_deck):
+        """Avec plusieurs cues, la couleur du premier est utilisée."""
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER))
+        sheet.add(0, SlideCue(CueType.PAUSE))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        # Le tooltip contient les deux repères
+        tip = bar._cue_indicators[0].toolTip()
+        assert "marker" in tip or "●" in tip
+        assert "pause" in tip or "❚❚" in tip

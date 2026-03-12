@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from obspilot.models.slide_deck import SlideDeck
-from obspilot.services.cues import CueSheet, cue_color
+from obspilot.services.cues import CueSheet, CueType, SlideCue, cue_color
 
 THUMB_WIDTH = 120
 THUMB_HEIGHT = 68
@@ -330,9 +330,15 @@ class TimelineBar(QScrollArea):
 
     # -- Menu contextuel ---------------------------------------------------
 
+    # Libellés du sous-menu "Ajouter un repère"
+    _CUE_MENU_ITEMS: list[tuple[CueType, str]] = [
+        (CueType.MARKER, "Repère"),
+        (CueType.LAYOUT_CHANGE, "Changement de layout"),
+        (CueType.CAMERA_TOGGLE, "Caméra on/off"),
+        (CueType.PAUSE, "Pause"),
+    ]
+
     def contextMenuEvent(self, event):
-        if not self._deck.is_expose:
-            return
         if not self._selected_indices:
             return
         menu = QMenu(self)
@@ -343,19 +349,58 @@ class TimelineBar(QScrollArea):
 
         indices = sorted(self._selected_indices)
 
-        dup_action = menu.addAction("Dupliquer")
-        del_action = menu.addAction("Supprimer")
-        menu.addSeparator()
-        insert_action = menu.addAction("Insérer une slide ici\u2026")
+        # -- Actions exposé (si mode exposé)
+        dup_action = del_action = insert_action = None
+        if self._deck.is_expose:
+            dup_action = menu.addAction("Dupliquer")
+            del_action = menu.addAction("Supprimer")
+            menu.addSeparator()
+            insert_action = menu.addAction("Insérer une slide ici\u2026")
+            menu.addSeparator()
+
+        # -- Actions cues
+        cue_add_actions: list[tuple[CueType, object]] = []
+        if self._cue_sheet is not None:
+            cue_menu = menu.addMenu("Ajouter un repère")
+            cue_menu.setStyleSheet(
+                "QMenu { background: #333; color: #ddd; }"
+                "QMenu::item:selected { background: #555; }"
+            )
+            for cue_type, label in self._CUE_MENU_ITEMS:
+                act = cue_menu.addAction(label)
+                cue_add_actions.append((cue_type, act))
+
+            # Supprimer les repères (seulement si au moins une slide a des cues)
+            has_cues = any(self._cue_sheet.has_cue(i) for i in indices)
+            clear_cue_action = None
+            if has_cues:
+                clear_cue_action = menu.addAction("Supprimer les repères")
+        else:
+            clear_cue_action = None
 
         action = menu.exec(event.globalPos())
+        if action is None:
+            return
+
+        # Dispatch exposé
         if action == dup_action:
             self.slides_duplicated.emit(indices)
         elif action == del_action:
             self.slides_deleted.emit(indices)
         elif action == insert_action:
-            # Insérer après le dernier sélectionné
             self.insert_requested.emit(indices[-1] + 1)
+        elif action == clear_cue_action and clear_cue_action is not None:
+            for i in indices:
+                self._cue_sheet.clear_slide(i)
+            self.refresh_cue_indicators()
+        else:
+            # Dispatch ajout de cue
+            for cue_type, cue_act in cue_add_actions:
+                if action == cue_act:
+                    for i in indices:
+                        self._cue_sheet.add(i, SlideCue(cue_type))
+                    self.refresh_cue_indicators()
+                    break
 
     # -- Raccourcis clavier ------------------------------------------------
 
