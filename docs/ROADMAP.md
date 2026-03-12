@@ -1,234 +1,284 @@
-# ROADMAP.md
+ROADMAP.md
+Objectif
 
-## Objectif
+Ce document décrit les étapes d’évolution prévues pour OBSpilot.
 
-Faire évoluer OBSpilot progressivement vers un assistant intelligent de production vidéo pour OBS, sans casser la base actuelle.
+La roadmap doit rester :
 
-Le développement doit toujours suivre une logique de progression simple :
+réaliste
 
-1. stabiliser
-2. fiabiliser
-3. améliorer l’usage
-4. analyser
-5. recommander
-6. apprendre
+progressive
 
----
+alignée avec l’architecture actuelle
 
-## Règle générale
+Les évolutions doivent privilégier :
 
-Toujours privilégier :
+stabilité
 
-- les petits changements
-- la robustesse
-- la compatibilité avec l’existant
-- la simplicité
+simplicité
 
-Ne jamais lancer de refonte massive sans nécessité claire.
+robustesse
 
----
+amélioration progressive de l’expérience utilisateur
 
-## Phase 1 — Stabilisation de la base existante
+État actuel
 
-Objectif : rendre la base actuelle solide et fiable.
+La version actuelle dispose déjà de :
 
-Priorités :
+contrôle OBS fonctionnel
 
-- fiabiliser la connexion OBS
-- sécuriser l’accès à OBS depuis l’interface
-- éviter les accès concurrents fragiles
-- corriger les bugs visibles
-- compléter les tests manquants
-- garder l’architecture actuelle simple et lisible
+fenêtre de présentation
 
-Exemples de travaux attendus :
+fenêtre de contrôle
 
-- corriger les problèmes de thread-safety
-- ajouter une reconnexion OBS simple
-- améliorer la gestion des erreurs
-- synchroniser les états critiques avec OBS réel
+gestion des slides
 
-Aucune logique d’apprentissage ne doit être introduite avant que cette phase soit stable.
+base de données locale
 
----
+aperçu caméra
 
-## Phase 2 — Amélioration du pilotage
+reconnexion OBS automatique
 
-Objectif : rendre l’application plus utile en usage réel.
+synchronisation de l’enregistrement
 
-Priorités :
+diagnostics système
 
-- améliorer le contrôle des scènes et sources
-- améliorer la sélection et la prévisualisation caméra
-- améliorer les panneaux de contrôle
-- rendre les informations d’état plus claires
-- améliorer la fluidité de l’usage
+recommandations utilisateur
 
-Exemples de travaux attendus :
+détermination d’une action suivante
 
-- sélection de source caméra
-- meilleur affichage de l’état de connexion
-- meilleur suivi de l’enregistrement
-- sauvegarde simple de préférences UI
+Le projet dispose également d’une suite de tests importante (>230 tests).
 
----
+Phase 1 — Stabilisation de l’intégration OBS
 
-## Phase 3 — Résumé métier de session
+Statut : largement terminé
 
-Objectif : permettre au système de comprendre et résumer une session OBS.
+Objectif : fiabiliser la communication avec OBS.
 
-Le projet doit pouvoir produire un résumé simple de l’état courant :
+Fonctionnalités :
 
-- connexion OBS
-- scène active
-- source caméra active
-- layout actif
-- état de l’enregistrement
-- exposé chargé
-- slide courante
-- signaux d’alerte simples
+client OBS robuste
 
-Ce résumé doit être lisible par un humain et exploitable par le code.
+reconnexion automatique
 
-Cette phase est une base essentielle pour toute future intelligence métier.
+gestion correcte des erreurs
 
----
+API publique claire
 
-## Phase 4 — Détection d’incohérences simples
+récupération d’inputs OBS
 
-Objectif : identifier automatiquement des problèmes évidents.
+screenshots thread-safe
 
-Exemples :
+Résultat attendu :
 
-- aucune source caméra sélectionnée
-- OBS déconnecté
-- enregistrement supposé actif mais état incohérent
-- contenu manquant
-- slide introuvable
-- configuration incomplète
-- panneau ou workflow bloquant
+interaction stable avec OBS
 
-Les heuristiques doivent être :
+absence de crash lors de pertes de connexion
 
-- simples
-- explicables
-- prudentes
-- faciles à désactiver ou corriger
+Phase 2 — Robustesse de l’interface
 
----
+Statut : terminé
 
-## Phase 5 — Recommandations
+Objectif : rendre l’interface fiable et cohérente.
 
-Objectif : proposer des suggestions utiles sans automatisation agressive.
+Fonctionnalités :
+
+CameraWidget corrigé
+
+gestion correcte du redimensionnement
+
+sélection de source caméra
+
+persistance de la géométrie des fenêtres
+
+persistance de préférences utilisateur
+
+Résultat :
+
+interface stable
+
+meilleure expérience utilisateur
+
+Phase 3 — Résumé de session
+
+Statut : terminé
+
+Objectif : comprendre l’état global de la session.
+
+Module :
+
+services/session_summary.py
+
+Responsabilités :
+
+construire un snapshot de l’état courant
+
+centraliser les informations utiles
 
 Exemples :
 
-- proposer une source caméra valide
-- signaler une incohérence de configuration
-- recommander un layout adapté au contexte
-- suggérer une amélioration du workflow
+connexion OBS
 
-Les recommandations doivent rester :
+état enregistrement
 
-- contextuelles
-- explicables
-- non intrusives
+layout actif
 
-Le système recommande avant d’automatiser.
+slides chargées
 
----
+scène active
 
-## Phase 6 — Mémoire utile
+Phase 4 — Diagnostics
 
-Objectif : mémoriser des informations locales utiles au workflow.
+Statut : terminé
+
+Objectif : détecter automatiquement des incohérences.
+
+Module :
+
+services/diagnostics.py
+
+Exemples de détection :
+
+OBS non connecté
+
+scène manquante
+
+incohérence de slide
+
+layout incompatible
+
+Les diagnostics sont affichés dans la status bar.
+
+Phase 5 — Recommandations
+
+Statut : terminé
+
+Objectif : proposer des conseils utiles.
+
+Module :
+
+services/recommendations.py
 
 Exemples :
 
-- dernière source caméra utilisée
-- préférences de layout
-- derniers exposés ouverts
-- habitudes simples de navigation
-- favoris utiles
+connecter OBS
 
-Cette mémoire doit être :
+charger des slides
 
-- locale
-- modifiable
-- réversible
-- non sensible
+changer de layout
 
----
+ajouter une caméra
 
-## Phase 7 — Apprentissage progressif
+lancer l’enregistrement
 
-Objectif : commencer l’auto-amélioration du système.
+Les recommandations sont affichées dans le tooltip de la status bar.
 
-L’apprentissage doit porter d’abord sur des signaux simples :
+Phase 6 — Action suivante
 
-- séquences d’actions fréquentes
-- layouts souvent utilisés dans certains contextes
-- habitudes d’ouverture d’exposés
-- transitions fréquentes entre slides ou modes d’affichage
+Statut : terminé
 
-L’apprentissage doit rester :
+Objectif : déterminer l’action la plus pertinente à effectuer.
 
-- explicable
-- prudent
-- désactivable
-- secondaire par rapport à la robustesse
+Module :
 
----
+services/next_action.py
 
-## Phase 8 — Copilote OBS
+Priorité :
 
-Objectif long terme : faire d’OBSpilot un assistant intelligent de production vidéo.
+erreurs
 
-Capacités visées :
+warnings
 
-- compréhension du contexte de session
-- résumé automatique
-- détection d’anomalies
-- recommandations utiles
-- adaptation au workflow utilisateur
-- aide proactive mais prudente
+recommandations
 
-Le copilote ne doit jamais sacrifier la stabilité à l’intelligence.
+Cette action est affichée en tête du tooltip.
 
----
+Phase 7 — Amélioration du copilote
 
-## Priorités permanentes
+Statut : en cours
 
-À toutes les phases, respecter cet ordre :
+Objectif : rendre l’assistant plus utile sans complexité excessive.
 
-1. stabilité
-2. sécurité d’exploitation
-3. simplicité
-4. lisibilité
-5. testabilité
-6. utilité métier
-7. intelligence progressive
+Évolutions possibles :
 
----
+recommandations plus contextuelles
 
-## Ce qu’il ne faut pas faire trop tôt
+suggestions de workflow
 
-Tant que les phases 1 à 3 ne sont pas stabilisées, éviter :
+suggestions de layout selon contenu
 
-- l’auto-apprentissage complexe
-- les abstractions massives
-- la refonte complète de l’architecture
-- les dépendances lourdes
-- les automatismes agressifs
-- les fonctionnalités “IA” mal définies
+amélioration de la lisibilité des conseils
 
----
+Principe :
 
-## Règle de contribution pour l’assistant
+le copilote doit rester simple et explicable.
 
-Quand tu proposes une évolution :
+Phase 8 — Mémoire de workflow
 
-- indiquer à quelle phase de la roadmap elle appartient
-- expliquer pourquoi cette étape est prioritaire
-- proposer la solution la plus simple viable
-- préserver la base existante
-- éviter tout changement massif non demandé
+Statut : à venir
+
+Objectif : mémoriser certains comportements utilisateur.
+
+Exemples :
+
+layouts utilisés fréquemment
+
+caméras utilisées
+
+transitions entre slides
+
+Applications possibles :
+
+recommandations personnalisées
+
+automatisation légère
+
+Cette mémoire doit rester locale et simple.
+
+Phase 9 — Actions assistées
+
+Statut : futur
+
+Objectif : permettre à l’utilisateur d’exécuter directement certaines actions suggérées.
+
+Exemples :
+
+bouton “Connecter OBS”
+
+bouton “Lancer l’enregistrement”
+
+bouton “Changer de layout”
+
+Le système doit rester non intrusif.
+
+Vision long terme
+
+OBSpilot vise à devenir un copilote de production vidéo pour OBS.
+
+Ce copilote doit être :
+
+fiable
+
+explicable
+
+discret
+
+utile
+
+Il ne doit pas remplacer l’utilisateur, mais l’aider à piloter sa production.
+
+Principe de développement
+
+Les évolutions doivent :
+
+rester petites
+
+être testées
+
+respecter l’architecture existante
+
+éviter les refactorings massifs
+
+La priorité reste :
+
+stabilité avant nouvelles fonctionnalités.

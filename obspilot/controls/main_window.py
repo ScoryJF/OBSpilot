@@ -310,6 +310,18 @@ class ControlWindow(QMainWindow):
         self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
         self._statusbar.addPermanentWidget(self._diag_label)
 
+        # Bouton action rapide (visible seulement quand pertinent)
+        self._action_btn = QPushButton("")
+        self._action_btn.setStyleSheet(
+            "QPushButton { background: #3a3a3a; color: #ddd; border: none; "
+            "padding: 2px 8px; font-size: 11px; }"
+            "QPushButton:hover { background: #555; }"
+        )
+        self._action_btn.setVisible(False)
+        self._action_btn.clicked.connect(self._on_action_btn_clicked)
+        self._statusbar.addPermanentWidget(self._action_btn)
+        self._current_action_id: str = ""
+
     def _connect_signals(self):
         self.session.connection_changed.connect(self._on_connection_changed)
         self.session.slide_changed.connect(self._on_slide_changed)
@@ -687,6 +699,7 @@ class ControlWindow(QMainWindow):
             self._diag_label.setText("")
             self._diag_label.setToolTip("")
             self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
+            self._update_action_button(None)
             return
 
         # Couleur : rouge si erreurs, orange si warnings, bleu si conseils seuls
@@ -708,6 +721,44 @@ class ControlWindow(QMainWindow):
         if recs:
             tooltip_parts.append(format_recommendations(recs))
         self._diag_label.setToolTip("\n\n".join(tooltip_parts))
+
+        # Bouton action rapide
+        self._update_action_button(action)
+
+    # Actions actionnables depuis le bouton (source_id → label bouton)
+    _ACTIONABLE = {
+        "connect_obs": "Connecter",
+        "load_slides": "Ouvrir dossier",
+        "switch_to_content": "Layout contenu",
+        "resume_recording": "Reprendre REC",
+        "start_recording": "Lancer REC",
+    }
+
+    def _update_action_button(self, action):
+        """Affiche ou masque le bouton d'action rapide."""
+        if action is None or action.source_id not in self._ACTIONABLE:
+            self._action_btn.setVisible(False)
+            self._current_action_id = ""
+            return
+        label = self._ACTIONABLE[action.source_id]
+        self._action_btn.setText(label)
+        self._action_btn.setToolTip(action.message)
+        self._action_btn.setVisible(True)
+        self._current_action_id = action.source_id
+
+    def _on_action_btn_clicked(self):
+        """Exécute l'action rapide courante."""
+        action_id = self._current_action_id
+        if action_id == "connect_obs":
+            self._open_connection_dialog()
+        elif action_id == "load_slides":
+            self._open_slide_folder()
+        elif action_id == "switch_to_content":
+            self.session.layout = LayoutMode.CONTENT_FULL
+        elif action_id == "resume_recording":
+            self._recording_panel.trigger_pause()
+        elif action_id == "start_recording":
+            self._recording_panel.trigger_record()
 
     # -- Persistance géométrie ----------------------------------------------
 

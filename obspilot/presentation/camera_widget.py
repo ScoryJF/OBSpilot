@@ -8,49 +8,41 @@ from obspilot.obs_client import OBSClient
 
 
 class ScreenshotWorker(QThread):
-    """Thread qui demande un screenshot à OBS."""
+    """Thread qui demande un screenshot à OBS via l'API publique."""
 
     screenshot_fetched = Signal(bytes)
 
-    def __init__(self, obs_client: OBSClient, source_name: str, parent=None):
+    def __init__(self, obs_client: OBSClient, source_name: str,
+                 width: int = 640, height: int = 360, parent=None):
         super().__init__(parent)
         self._obs_client = obs_client
         self._source_name = source_name
+        self._width = width
+        self._height = height
 
     def run(self):
-        if not self._obs_client.is_connected:
-            return
-        try:
-            import base64
-
-            resp = self._obs_client._client.get_source_screenshot(
-                name=self._source_name,
-                img_format="png",
-                width=640,
-                height=360,
-            )
-            img_data = resp.image_data
-            if img_data.startswith("data:"):
-                img_data = img_data.split(",", 1)[1]
-            png_bytes = base64.b64decode(img_data)
+        png_bytes = self._obs_client.get_screenshot(
+            self._source_name, self._width, self._height,
+        )
+        if png_bytes:
             self.screenshot_fetched.emit(png_bytes)
-        except Exception:
-            pass
 
 
 class CameraWidget(QLabel):
-    """Affiche une preview caméra rafraîchie toutes les 500ms."""
+    """Affiche une preview caméra rafraîchie périodiquement."""
 
     def __init__(self, obs_client: OBSClient, source_name: str = "", parent=None):
         super().__init__(parent)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setStyleSheet("background-color: #111;")
         self.setText("Caméra")
+        self.setMinimumSize(160, 90)
 
         self._obs_client = obs_client
         self._source_name = source_name
         self._worker: ScreenshotWorker | None = None
         self._timer_id: int | None = None
+        self._last_pixmap: QPixmap | None = None
 
     @property
     def source_name(self) -> str:
@@ -74,7 +66,7 @@ class CameraWidget(QLabel):
             return
         if self._worker and self._worker.isRunning():
             return
-        self._worker = ScreenshotWorker(self._obs_client, self._source_name, self)
+        self._worker = ScreenshotWorker(self._obs_client, self._source_name, parent=self)
         self._worker.screenshot_fetched.connect(self._on_screenshot)
         self._worker.start()
 
@@ -82,8 +74,14 @@ class CameraWidget(QLabel):
         img = QImage.fromData(png_bytes, "PNG")
         if img.isNull():
             return
-        pixmap = QPixmap.fromImage(img)
-        scaled = pixmap.scaled(
+        self._last_pixmap = QPixmap.fromImage(img)
+        self._apply_scaled_pixmap()
+
+    def _apply_scaled_pixmap(self):
+        """Affiche le dernier pixmap mis à l'échelle du widget."""
+        if self._last_pixmap is None or self._last_pixmap.isNull():
+            return
+        scaled = self._last_pixmap.scaled(
             self.size(),
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
@@ -92,6 +90,4 @@ class CameraWidget(QLabel):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        pix = self.pixmap()
-        if pix and not pix.isNull():
-            self._on_screenshot(b"")  # no-op: QImage will be null
+        self._apply_scaled_pixmap()

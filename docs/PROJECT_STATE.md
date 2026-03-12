@@ -1,237 +1,368 @@
-# PROJECT_STATE.md
+PROJECT_STATE.md
+Objectif
 
-## Objectif
-
-Ce document décrit **l’état actuel du projet OBSpilot**.
+Ce document décrit l’état actuel du projet OBSpilot.
 
 Il permet de comprendre rapidement :
 
-- ce qui fonctionne aujourd’hui
-- ce qui est stable
-- ce qui est en développement
-- les priorités techniques actuelles
+ce qui fonctionne aujourd’hui
 
-Ce document doit rester **factuel, court et régulièrement mis à jour**.
+ce qui est stable
 
----
+ce qui est en développement
 
-# Version actuelle
+les priorités techniques actuelles
 
-**OBSpilot v3**
+Ce document doit rester factuel, court et régulièrement mis à jour.
 
-Le projet est actuellement un **studio de présentation piloté par OBS Studio**.
+Version actuelle
+
+OBSpilot v3
+
+Le projet est actuellement un studio de présentation piloté par OBS Studio.
 
 L’architecture repose sur :
 
-- une **fenêtre de présentation** capturée par OBS
-- une **fenêtre de contrôle** permettant de piloter la session
+une fenêtre de présentation capturée par OBS
 
-L’application est développée avec **PySide6** et communique avec OBS via **WebSocket**.
+une fenêtre de contrôle permettant de piloter la session
 
----
+L’application est développée avec PySide6 et communique avec OBS via WebSocket.
 
-# Fonctionnalités actuellement stables
+Le projet intègre désormais une logique de copilote léger capable de :
 
-Les fonctionnalités suivantes sont considérées comme **fonctionnelles et relativement stables**.
+analyser l’état de la session
 
-## Connexion OBS
+détecter des incohérences
 
-- connexion WebSocket
-- récupération de certaines informations OBS
-- pilotage de l’enregistrement
-- récupération de screenshots pour l’aperçu caméra
+proposer des recommandations
 
-## Présentation
+suggérer l’action suivante la plus pertinente
+
+Fonctionnalités actuellement stables
+
+Les fonctionnalités suivantes sont considérées comme fonctionnelles et relativement stables.
+
+Connexion OBS
+
+connexion WebSocket
+
+reconnexion automatique en cas de perte
+
+récupération d’informations OBS
+
+récupération de screenshots pour l’aperçu caméra
+
+récupération de la liste des sources OBS
+
+Présentation
 
 La fenêtre de présentation permet :
 
-- affichage de slides
-- affichage navigateur web
-- affichage caméra
-- gestion de layouts dynamiques
+affichage de slides
+
+affichage navigateur web
+
+affichage caméra
+
+gestion de layouts dynamiques
 
 Layouts disponibles :
 
-- caméra plein écran
-- caméra en coin
-- contenu plein écran
-- split 50/50
+caméra plein écran
 
-## Interface de contrôle
+caméra en coin
+
+contenu plein écran
+
+split 50/50
+
+Interface de contrôle
 
 La fenêtre de contrôle permet :
 
-- navigation entre slides
-- gestion de l’enregistrement
-- affichage et édition des notes
-- gestion de favoris
-- sélection de layouts
-- accès à la connexion OBS
+navigation entre slides
 
-## Navigation slides
+gestion de l’enregistrement
+
+affichage et édition des notes
+
+gestion de favoris
+
+sélection de layouts
+
+sélection de la source caméra
+
+accès à la connexion OBS
+
+Navigation slides
 
 Les slides peuvent être :
 
-- chargées depuis un **dossier**
-- chargées depuis un **exposé stocké en base**
+chargées depuis un dossier
+
+chargées depuis un exposé stocké en base
 
 La timeline permet :
 
-- sélection
-- multi-sélection
-- drag-and-drop
-- menu contextuel
+sélection
 
-## Base de données
+multi-sélection
+
+drag-and-drop
+
+menu contextuel
+
+Base de données
 
 Une base SQLite locale stocke :
 
-- exposés
-- images
-- favoris
+exposés
 
-La persistance est organisée via un **pattern repository**.
+images
 
----
+favoris
 
-# Fonctionnalités en développement
+La persistance est organisée via un pattern repository.
 
-Certaines parties du projet fonctionnent mais nécessitent des améliorations.
+Synchronisation enregistrement
 
-## Aperçu caméra
+Le panneau d’enregistrement est synchronisé avec l’état réel OBS :
 
-Le widget caméra fonctionne via **screenshots OBS périodiques**.
+détection d’un enregistrement déjà actif
 
-Améliorations prévues :
+synchronisation du timecode OBS
 
-- sécuriser les appels OBS
-- éviter l’accès aux attributs privés du client OBS
-- améliorer la gestion du redimensionnement
-- ajouter une sélection de source caméra dans l’UI
+correction de dérive du chronomètre local
 
-## Gestion de l’enregistrement
+Copilote de session
 
-Le panneau d’enregistrement affiche actuellement un **chronomètre local**.
+Le projet dispose maintenant d’une logique d’assistance progressive.
 
-Amélioration prévue :
+Résumé de session
 
-- synchronisation avec l’état réel OBS
+Le module session_summary construit un snapshot de l’état courant :
 
-## Robustesse de la connexion OBS
+connexion OBS
 
-La connexion actuelle est simple.
+scène active
 
-Amélioration prévue :
+état d’enregistrement
 
-- reconnexion automatique en cas de perte de connexion
+layout actif
 
----
+slides chargées
 
-# Limitations connues
+index courant
 
-Certaines limitations sont connues et acceptées temporairement.
+Diagnostics
 
-## Aperçu caméra dépendant de screenshots
+Le module diagnostics détecte des incohérences :
 
-L’aperçu caméra utilise actuellement des screenshots OBS.
+OBS déconnecté
+
+scène manquante
+
+incohérence d’index de slide
+
+layout incompatible avec l’état OBS
+
+Les diagnostics sont affichés dans la status bar.
+
+Recommandations
+
+Le module recommendations propose des conseils :
+
+connecter OBS
+
+charger des slides
+
+changer de layout
+
+ajouter une caméra
+
+lancer l’enregistrement
+
+Action suivante
+
+Le module next_action détermine l’action prioritaire à effectuer.
+
+Priorité :
+
+erreur bloquante
+
+alerte importante
+
+recommandation utile
+
+Cette action est affichée dans le tooltip de la status bar.
+
+Robustesse du système
+
+Plusieurs améliorations ont été apportées à la stabilité.
+
+OBSClient
+
+API publique pour les screenshots
+
+suppression des accès aux attributs privés
+
+gestion de perte de connexion
+
+reconnexion automatique
+
+journalisation (logging)
+
+CameraWidget
+
+appels OBS sécurisés
+
+worker thread propre
+
+redimensionnement correct
+
+sélection dynamique de la source caméra
+
+Gestion des préférences
+
+Certaines préférences utilisateur sont persistées via QSettings :
+
+layout utilisé
+
+source caméra sélectionnée
+
+dernier dossier de slides ouvert
+
+géométrie des fenêtres
+
+Limitations connues
+
+Certaines limitations sont connues et acceptées.
+
+Aperçu caméra basé sur screenshots
+
+L’aperçu caméra utilise actuellement :
+
+GetSourceScreenshot
 
 Cela peut être :
 
-- moins fluide
-- dépendant du polling
+moins fluide
+
+dépendant du polling
 
 Cette solution reste acceptable pour la v3.
 
-## Chronomètre local
+Dépendance à OBS
 
-Le chronomètre d’enregistrement n’est pas encore synchronisé avec OBS.
+Certaines fonctionnalités nécessitent :
 
-Cela peut provoquer un décalage dans certains cas.
+OBS actif
 
-## Reconnexion OBS
+WebSocket configuré correctement
 
-La reconnexion automatique n’est pas encore implémentée.
+Priorités techniques actuelles
 
-Une perte de connexion nécessite actuellement une reconnexion manuelle.
+Les prochaines évolutions doivent rester petites et progressives.
 
----
+Priorités recommandées :
 
-# Priorités techniques actuelles
+consolidation de l’interface utilisateur
 
-Ordre de priorité recommandé :
+amélioration progressive du copilote
 
-1. fiabiliser l’intégration OBS
-2. rendre l’aperçu caméra robuste
-3. ajouter une reconnexion OBS simple
-4. synchroniser l’état d’enregistrement
-5. améliorer l’expérience utilisateur
+enrichissement des recommandations
 
-Les évolutions doivent rester **petites et progressives**.
+amélioration du workflow utilisateur
 
----
+documentation continue
 
-# Orientation du projet
+La stabilité du projet reste prioritaire.
 
-OBSpilot vise à devenir progressivement un **copilote de production vidéo pour OBS**.
+Orientation du projet
+
+OBSpilot vise à devenir progressivement un copilote de production vidéo pour OBS.
 
 Objectifs à moyen terme :
 
-- résumé de session
-- détection d’incohérences
-- recommandations utiles
-- mémoire de workflow
+meilleure compréhension de l’état de session
 
-Ces capacités doivent être introduites **progressivement**.
+recommandations plus pertinentes
 
-La priorité reste :
+assistance au workflow de présentation
 
-1. stabilité
-2. simplicité
-3. robustesse
+mémoire légère des habitudes utilisateur
 
----
+Ces capacités doivent rester :
 
-# Architecture actuelle (résumé)
+explicables
 
-Le projet repose sur cinq piliers :
+non intrusives
 
-- `Session` — état global partagé
-- `OBSClient` — interface OBS WebSocket
-- `controls/` — interface de pilotage
-- `presentation/` — rendu visuel
-- `db/` — persistance locale
+progressives
 
-L’orchestration est réalisée par `app.py`.
+Architecture actuelle (résumé)
 
----
+Le projet repose sur plusieurs composants principaux :
 
-# Tests
+Session — état global partagé
 
-Les tests couvrent principalement :
+OBSClient — interface OBS WebSocket
 
-- la couche base de données
-- les repositories
-- certains comportements métier
+controls/ — interface de pilotage
+
+presentation/ — rendu visuel
+
+db/ — persistance locale
+
+services/ — logique métier (summary, diagnostics, recommandations)
+
+L’orchestration est réalisée par app.py.
+
+Tests
+
+Le projet dispose d’une couverture de tests importante.
+
+Les tests couvrent notamment :
+
+la couche base de données
+
+les repositories
+
+le client OBS
+
+les widgets critiques
+
+les services métier
+
+Le projet compte actuellement plus de 230 tests automatisés.
 
 Les tests doivent rester :
 
-- rapides
-- lisibles
-- indépendants d’OBS réel
+rapides
 
----
+lisibles
 
-# Règle importante pour l’assistant
+indépendants d’OBS réel
+
+Règle importante pour l’assistant
 
 Avant toute modification :
 
-1. lire ce document
-2. lire `ARCHITECTURE.md`
-3. lire `ROADMAP.md`
-4. comprendre le code existant
+lire ce document
+
+lire ARCHITECTURE.md
+
+lire ROADMAP.md
+
+comprendre le code existant
 
 Les modifications doivent :
 
-- préserver la base fonctionnelle
-- éviter les refactorings massifs
-- privilégier les solutions simples
+préserver la base fonctionnelle
+
+éviter les refactorings massifs
+
+privilégier les solutions simples
+
+rester cohérentes avec l’architecture existante

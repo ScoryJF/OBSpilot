@@ -1,13 +1,15 @@
-"""Panneau d'enregistrement avec chronomètre."""
+"""Panneau d'enregistrement avec chronomètre synchronisé OBS."""
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from obspilot.obs_client import OBSClient
 
+_SYNC_INTERVAL_MS = 2000
+
 
 class RecordingPanel(QWidget):
-    """Contrôles REC / PAUSE / STOP avec chronomètre."""
+    """Contrôles REC / PAUSE / STOP avec chronomètre synchronisé."""
 
     STYLE_BTN = """
         QPushButton {{
@@ -58,10 +60,21 @@ class RecordingPanel(QWidget):
 
         layout.addLayout(btn_layout)
 
-        # Timer chrono
+        # Timer chrono local (fallback quand OBS ne répond pas)
         self._chrono_timer = QTimer(self)
         self._chrono_timer.setInterval(1000)
         self._chrono_timer.timeout.connect(self._tick)
+
+        # Timer de synchronisation avec OBS
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
+        self._sync_timer.timeout.connect(self.sync_with_obs)
+
+        # Connecter aux signaux OBS
+        self._obs_client.connected.connect(self._on_obs_connected)
+        self._obs_client.disconnected.connect(self._on_obs_disconnected)
+
+    # -- Actions utilisateur ------------------------------------------------
 
     def _on_record(self):
         self._obs_client.start_record()
@@ -89,21 +102,7 @@ class RecordingPanel(QWidget):
         self._chrono_timer.stop()
         self._update_buttons()
 
-    def _tick(self):
-        self._elapsed_seconds += 1
-        h = self._elapsed_seconds // 3600
-        m = (self._elapsed_seconds % 3600) // 60
-        s = self._elapsed_seconds % 60
-        self._time_label.setText(f"{h:02d}:{m:02d}:{s:02d}")
-
-    def _update_buttons(self):
-        self._rec_btn.setEnabled(not self._recording)
-        self._pause_btn.setEnabled(self._recording)
-        self._stop_btn.setEnabled(self._recording)
-        if self._paused:
-            self._pause_btn.setText("▶ REPRENDRE")
-        else:
-            self._pause_btn.setText("⏸ PAUSE")
+    # -- Raccourcis clavier (appelés par ControlWindow) ---------------------
 
     def trigger_record(self):
         if not self._recording:
@@ -117,11 +116,88 @@ class RecordingPanel(QWidget):
         if self._recording:
             self._on_stop()
 
+    # -- Chrono local -------------------------------------------------------
+
+    def _tick(self):
+        self._elapsed_seconds += 1
+        self._display_time(self._elapsed_seconds)
+
+    # -- Synchronisation OBS ------------------------------------------------
+
+    def _on_obs_connected(self):
+        """Appelé quand OBS se connecte : sync immédiate + timer."""
+        self.sync_with_obs()
+        self._sync_timer.start()
+
+    def _on_obs_disconnected(self):
+        """Appelé quand OBS se déconnecte : arrêter la sync."""
+        self._sync_timer.stop()
+
     def sync_with_obs(self):
-        """Synchronise l'état avec OBS."""
+        """Synchronise l'état avec OBS réel."""
         status = self._obs_client.get_record_status()
         if status is None:
             return
-        self._recording = status["active"]
-        self._paused = status["paused"]
-        self._update_buttons()
+
+        was_recording = self._recording
+        self._recording = bool(status["active"])
+        self._paused = bool(status["paused"])
+
+        # Mettre à jour le timecode depuis OBS
+        timecode = status.get("timecode", "")
+        seconds = _parse_timecode(timecode)
+        if seconds is not None:
+            self._elapsed_seconds = seconds
+            self._display_time(seconds)
+
+        # Gérer le timer chrono local
+        if self._recording and not self._paused:
+            if not self._chrono_timer.isActive():
+                self._chrono_timer.start()
+        else:
+            self._chrono_timer.stop()
+
+        # Détecter un enregistrement déjà en cours à la connexion
+        if self._recording and not was_recording:
+            self._update_buttons()
+        elif not self._recording and was_recording:
+            self._update_buttons()
+        elif self._paused != was_recording:
+            # Couvrir le cas pause détectée
+            self._update_buttons()
+
+    # -- Affichage ----------------------------------------------------------
+
+    def _display_time(self, total_seconds: int):
+        h = total_seconds // 3600
+        m = (total_seconds % 3600) // 60
+        s = total_seconds % 60
+        self._time_label.setText(f"{h:02d}:{m:02d}:{s:02d}")
+
+    def _update_buttons(self):
+        self._rec_btn.setEnabled(not self._recording)
+        self._pause_btn.setEnabled(self._recording)
+        self._stop_btn.setEnabled(self._recording)
+        if self._paused:
+            self._pause_btn.setText("▶ REPRENDRE")
+        else:
+            self._pause_btn.setText("⏸ PAUSE")
+
+
+def _parse_timecode(timecode: str) -> int | None:
+    """Parse un timecode OBS 'HH:MM:SS.mmm' en secondes entières.
+
+    Retourne None si le format est invalide.
+    """
+    if not timecode:
+        return None
+    try:
+        # Format OBS : "HH:MM:SS.mmm" ou "HH:MM:SS"
+        main = timecode.split(".")[0]
+        parts = main.split(":")
+        if len(parts) != 3:
+            return None
+        h, m, s = int(parts[0]), int(parts[1]), int(parts[2])
+        return h * 3600 + m * 60 + s
+    except (ValueError, IndexError):
+        return None
