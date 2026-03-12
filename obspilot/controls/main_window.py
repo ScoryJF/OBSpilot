@@ -31,6 +31,7 @@ from obspilot.models.session import ContentSource, LayoutMode, Session
 from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
+from obspilot.services.recommendations import format_recommendations, get_recommendations
 from obspilot.services.session_summary import build_session_summary
 
 if TYPE_CHECKING:
@@ -654,28 +655,47 @@ class ControlWindow(QMainWindow):
     # -- Diagnostics -------------------------------------------------------
 
     def _refresh_diagnostics(self):
-        """Met à jour l'indicateur de diagnostics dans la status bar."""
+        """Met à jour l'indicateur de diagnostics et recommandations."""
         summary = build_session_summary(self.session, self.slide_deck, self.obs_client)
         warnings = run_diagnostics(summary)
+        recs = get_recommendations(summary)
 
-        if not warnings:
+        # Texte du label
+        parts = []
+        if warnings:
+            errors = sum(1 for w in warnings if w.severity == Severity.ERROR)
+            warns = sum(1 for w in warnings if w.severity == Severity.WARNING)
+            if errors:
+                parts.append(f"{errors} erreur{'s' if errors > 1 else ''}")
+            if warns:
+                parts.append(f"{warns} alerte{'s' if warns > 1 else ''}")
+        if recs:
+            parts.append(f"{len(recs)} conseil{'s' if len(recs) > 1 else ''}")
+
+        if not parts:
             self._diag_label.setText("")
             self._diag_label.setToolTip("")
+            self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
             return
 
-        errors = sum(1 for w in warnings if w.severity == Severity.ERROR)
-        warns = sum(1 for w in warnings if w.severity == Severity.WARNING)
+        # Couleur : rouge si erreurs, orange si warnings, bleu si conseils seuls
+        if warnings and any(w.severity == Severity.ERROR for w in warnings):
+            color = "#f44336"
+        elif warnings:
+            color = "#ff9800"
+        else:
+            color = "#64b5f6"
 
-        parts = []
-        if errors:
-            parts.append(f"{errors} erreur{'s' if errors > 1 else ''}")
-        if warns:
-            parts.append(f"{warns} alerte{'s' if warns > 1 else ''}")
-
-        color = "#f44336" if errors else "#ff9800"
         self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
         self._diag_label.setText(" | ".join(parts))
-        self._diag_label.setToolTip(format_warnings(warnings))
+
+        # Tooltip : diagnostics + recommandations
+        tooltip_parts = []
+        if warnings:
+            tooltip_parts.append(format_warnings(warnings))
+        if recs:
+            tooltip_parts.append(format_recommendations(recs))
+        self._diag_label.setToolTip("\n\n".join(tooltip_parts))
 
     # -- Persistance géométrie ----------------------------------------------
 
