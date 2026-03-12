@@ -30,7 +30,7 @@ from obspilot.controls.timeline_bar import TimelineBar
 from obspilot.models.session import ContentSource, LayoutMode, Session
 from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
-from obspilot.services.cues import CueSheet, format_slide_cues
+from obspilot.services.cues import CueSheet, format_driving_notes
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
 from obspilot.services.next_action import determine_next_action, format_next_action
 from obspilot.services.presentation_mode import determine_mode_with_history, format_mode, PresentationMode
@@ -707,16 +707,13 @@ class ControlWindow(QMainWindow):
         mode = determine_mode_with_history(summary, self._previous_mode)
         self._previous_mode = mode
 
-        # Cues de la slide courante et suivante
-        cue_text = self._format_current_cues(summary)
-        next_cue_text = self._format_next_slide_cues(summary)
+        # Notes de conduite (cues slide courante + suivante)
+        driving_notes = self._build_driving_notes(summary)
 
         if not parts:
             tip_parts = [format_mode(mode)]
-            if cue_text:
-                tip_parts.append(cue_text)
-            if next_cue_text:
-                tip_parts.append(f"▸ Suivant :\n{next_cue_text}")
+            if driving_notes:
+                tip_parts.append(driving_notes)
             self._diag_label.setText("")
             self._diag_label.setToolTip("\n\n".join(tip_parts))
             self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
@@ -734,13 +731,11 @@ class ControlWindow(QMainWindow):
         self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
         self._diag_label.setText(" | ".join(parts))
 
-        # Tooltip : mode + cues + suivant + action suivante + diagnostics + recommandations
+        # Tooltip : mode + notes de conduite + action suivante + diagnostics + recommandations
         action = determine_next_action(summary)
         tooltip_parts = [format_mode(mode)]
-        if cue_text:
-            tooltip_parts.append(cue_text)
-        if next_cue_text:
-            tooltip_parts.append(f"▸ Suivant :\n{next_cue_text}")
+        if driving_notes:
+            tooltip_parts.append(driving_notes)
         tooltip_parts.append(format_next_action(action))
         if warnings:
             tooltip_parts.append(format_warnings(warnings))
@@ -751,28 +746,23 @@ class ControlWindow(QMainWindow):
         # Bouton action rapide
         self._update_action_button(action)
 
-    def _format_current_cues(self, summary) -> str:
-        """Retourne le texte des cues pour la slide courante, ou ''."""
+    def _build_driving_notes(self, summary) -> str:
+        """Retourne les notes de conduite pour la slide courante et suivante."""
         idx = summary.current_slide_index
         if idx is None:
             return ""
-        cues = self.cue_sheet.get(idx)
-        if not cues:
-            return ""
-        return format_slide_cues(cues, idx)
-
-    def _format_next_slide_cues(self, summary) -> str:
-        """Retourne le texte des cues pour la slide suivante, ou ''."""
-        idx = summary.current_slide_index
-        if idx is None:
-            return ""
+        current_cues = self.cue_sheet.get(idx)
         next_idx = idx + 1
-        if next_idx >= summary.total_slides:
+        next_cues = []
+        if next_idx < summary.total_slides:
+            next_cues = self.cue_sheet.get(next_idx)
+        if not current_cues and not next_cues:
             return ""
-        cues = self.cue_sheet.get(next_idx)
-        if not cues:
-            return ""
-        return format_slide_cues(cues, next_idx)
+        return format_driving_notes(
+            current_cues, next_cues,
+            current_index=idx,
+            next_index=next_idx if next_cues else None,
+        )
 
     # Actions actionnables depuis le bouton (source_id → label bouton)
     _ACTIONABLE = {

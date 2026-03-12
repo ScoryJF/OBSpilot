@@ -6,7 +6,9 @@ from obspilot.services.cues import (
     SlideCue,
     cue_color,
     cue_icon,
+    cue_label,
     format_cue,
+    format_driving_notes,
     format_slide_cues,
 )
 
@@ -61,7 +63,7 @@ class TestCueDisplay:
     def test_format_without_label(self):
         cue = SlideCue(CueType.MARKER)
         text = format_cue(cue)
-        assert "marker" in text
+        assert "Repère" in text
 
 
 # --- Tests format_slide_cues -----------------------------------------------
@@ -92,6 +94,16 @@ class TestFormatSlideCues:
         assert "split" in text
         assert "caméra on" in text
 
+    def test_cue_label_with_label(self):
+        cue = SlideCue(CueType.MARKER, "Mon repère")
+        assert cue_label(cue) == "Mon repère"
+
+    def test_cue_label_default(self):
+        assert cue_label(SlideCue(CueType.MARKER)) == "Repère"
+        assert cue_label(SlideCue(CueType.LAYOUT_CHANGE)) == "Changer le layout"
+        assert cue_label(SlideCue(CueType.CAMERA_TOGGLE)) == "Basculer la caméra"
+        assert cue_label(SlideCue(CueType.PAUSE)) == "Marquer une pause"
+
     def test_anticipation_next_slide(self):
         """CueSheet + format_slide_cues permettent l'anticipation."""
         sheet = CueSheet()
@@ -115,6 +127,53 @@ class TestFormatSlideCues:
         # next_idx >= total_slides → pas d'anticipation
         assert next_idx >= total_slides
         assert sheet.get(next_idx) == []
+
+
+# --- Tests format_driving_notes -------------------------------------------
+
+class TestFormatDrivingNotes:
+
+    def test_empty(self):
+        assert format_driving_notes([], []) == ""
+
+    def test_current_only(self):
+        cues = [SlideCue(CueType.PAUSE, "Questions")]
+        text = format_driving_notes(cues, current_index=2)
+        assert "Notes de conduite (slide 3)" in text
+        assert "Questions" in text
+
+    def test_next_only(self):
+        text = format_driving_notes([], [SlideCue(CueType.LAYOUT_CHANGE)], next_index=3)
+        assert "Slide suivante (4)" in text
+        assert "Changer le layout" in text
+
+    def test_both_current_and_next(self):
+        current = [SlideCue(CueType.MARKER, "Début")]
+        nxt = [SlideCue(CueType.CAMERA_TOGGLE, "Activer webcam")]
+        text = format_driving_notes(current, nxt, current_index=0, next_index=1)
+        assert "Notes de conduite (slide 1)" in text
+        assert "Début" in text
+        assert "Slide suivante (2)" in text
+        assert "Activer webcam" in text
+
+    def test_default_labels_in_notes(self):
+        """Les cues sans label affichent le libellé par défaut."""
+        cues = [SlideCue(CueType.PAUSE)]
+        text = format_driving_notes(cues, current_index=0)
+        assert "Marquer une pause" in text
+
+    def test_no_index(self):
+        cues = [SlideCue(CueType.MARKER)]
+        text = format_driving_notes(cues)
+        assert "Notes de conduite" in text
+        assert "slide" not in text.split("\n")[0]  # Pas de numéro
+
+    def test_next_none(self):
+        """next_cues=None ne crashe pas."""
+        cues = [SlideCue(CueType.MARKER)]
+        text = format_driving_notes(cues, None)
+        assert "Notes de conduite" in text
+        assert "Suivante" not in text
 
 
 # --- Tests CueSheet -------------------------------------------------------
