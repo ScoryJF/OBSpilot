@@ -3,7 +3,7 @@
 Déplaçable par drag n'importe où, redimensionnable par les bords/coins.
 """
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QWidget
 
@@ -61,6 +61,8 @@ class PresentationWindow(QWidget):
         self._slide_widget = None
         self._browser_widget = None
         self._layout_manager = None
+
+        self._restore_geometry()
 
         # État drag / resize
         self._dragging = False
@@ -173,3 +175,19 @@ class PresentationWindow(QWidget):
             self.showNormal()
         else:
             self.showFullScreen()
+
+    # -- Persistance géométrie ----------------------------------------------
+
+    def _restore_geometry(self):
+        settings = QSettings("OBSpilot", "OBSpilot")
+        geo = settings.value("presentation/geometry")
+        if geo:
+            self.restoreGeometry(geo)
+
+    def _save_geometry(self):
+        settings = QSettings("OBSpilot", "OBSpilot")
+        settings.setValue("presentation/geometry", self.saveGeometry())
+
+    def closeEvent(self, event):
+        self._save_geometry()
+        super().closeEvent(event)

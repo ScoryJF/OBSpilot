@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -76,6 +76,7 @@ class ControlWindow(QMainWindow):
         self._connect_signals()
         self._install_key_filter()
         self._refresh_diagnostics()
+        self._restore_geometry()
 
     def _build_ui(self):
         # Widget central
@@ -676,7 +677,24 @@ class ControlWindow(QMainWindow):
         self._diag_label.setText(" | ".join(parts))
         self._diag_label.setToolTip(format_warnings(warnings))
 
+    # -- Persistance géométrie ----------------------------------------------
+
+    def _restore_geometry(self):
+        settings = QSettings("OBSpilot", "OBSpilot")
+        geo = settings.value("control/geometry")
+        if geo:
+            self.restoreGeometry(geo)
+        state = settings.value("control/windowState")
+        if state:
+            self.restoreState(state)
+
+    def _save_geometry(self):
+        settings = QSettings("OBSpilot", "OBSpilot")
+        settings.setValue("control/geometry", self.saveGeometry())
+        settings.setValue("control/windowState", self.saveState())
+
     def closeEvent(self, event):
+        self._save_geometry()
         self._notes_panel.save_all()
         if self.presentation_window:
             self.presentation_window.close()
