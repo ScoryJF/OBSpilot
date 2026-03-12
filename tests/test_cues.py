@@ -92,6 +92,30 @@ class TestFormatSlideCues:
         assert "split" in text
         assert "caméra on" in text
 
+    def test_anticipation_next_slide(self):
+        """CueSheet + format_slide_cues permettent l'anticipation."""
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER, "intro"))
+        sheet.add(1, SlideCue(CueType.LAYOUT_CHANGE, "passer en split"))
+        # Simuler : slide courante = 0, slide suivante = 1
+        current_cues = sheet.get(0)
+        next_cues = sheet.get(1)
+        assert format_slide_cues(current_cues, 0) != ""
+        assert "split" in format_slide_cues(next_cues, 1)
+        # Pas de cue sur slide 2
+        assert format_slide_cues(sheet.get(2), 2) == ""
+
+    def test_no_anticipation_on_last_slide(self):
+        """Pas de cue suivante si on est sur la dernière slide."""
+        sheet = CueSheet()
+        sheet.add(4, SlideCue(CueType.PAUSE))
+        total_slides = 5
+        current = 4
+        next_idx = current + 1
+        # next_idx >= total_slides → pas d'anticipation
+        assert next_idx >= total_slides
+        assert sheet.get(next_idx) == []
+
 
 # --- Tests CueSheet -------------------------------------------------------
 

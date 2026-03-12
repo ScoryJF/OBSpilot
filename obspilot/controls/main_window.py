@@ -707,15 +707,18 @@ class ControlWindow(QMainWindow):
         mode = determine_mode_with_history(summary, self._previous_mode)
         self._previous_mode = mode
 
-        # Cues de la slide courante
+        # Cues de la slide courante et suivante
         cue_text = self._format_current_cues(summary)
+        next_cue_text = self._format_next_slide_cues(summary)
 
         if not parts:
-            tip = format_mode(mode)
+            tip_parts = [format_mode(mode)]
             if cue_text:
-                tip = f"{tip}\n\n{cue_text}"
+                tip_parts.append(cue_text)
+            if next_cue_text:
+                tip_parts.append(f"▸ Suivant :\n{next_cue_text}")
             self._diag_label.setText("")
-            self._diag_label.setToolTip(tip)
+            self._diag_label.setToolTip("\n\n".join(tip_parts))
             self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
             self._update_action_button(None)
             return
@@ -731,11 +734,13 @@ class ControlWindow(QMainWindow):
         self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
         self._diag_label.setText(" | ".join(parts))
 
-        # Tooltip : mode + cues + action suivante + diagnostics + recommandations
+        # Tooltip : mode + cues + suivant + action suivante + diagnostics + recommandations
         action = determine_next_action(summary)
         tooltip_parts = [format_mode(mode)]
         if cue_text:
             tooltip_parts.append(cue_text)
+        if next_cue_text:
+            tooltip_parts.append(f"▸ Suivant :\n{next_cue_text}")
         tooltip_parts.append(format_next_action(action))
         if warnings:
             tooltip_parts.append(format_warnings(warnings))
@@ -755,6 +760,19 @@ class ControlWindow(QMainWindow):
         if not cues:
             return ""
         return format_slide_cues(cues, idx)
+
+    def _format_next_slide_cues(self, summary) -> str:
+        """Retourne le texte des cues pour la slide suivante, ou ''."""
+        idx = summary.current_slide_index
+        if idx is None:
+            return ""
+        next_idx = idx + 1
+        if next_idx >= summary.total_slides:
+            return ""
+        cues = self.cue_sheet.get(next_idx)
+        if not cues:
+            return ""
+        return format_slide_cues(cues, next_idx)
 
     # Actions actionnables depuis le bouton (source_id → label bouton)
     _ACTIONABLE = {
