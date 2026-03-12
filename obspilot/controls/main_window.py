@@ -81,6 +81,8 @@ class ControlWindow(QMainWindow):
 
         self._previous_mode: PresentationMode | None = None
         self.cue_sheet = CueSheet()
+        self._focus_mode = False
+        self._focus_hidden_widgets: list[QWidget] = []
 
         self._build_ui()
         self._connect_signals()
@@ -97,7 +99,9 @@ class ControlWindow(QMainWindow):
         main_layout.setSpacing(8)
 
         # Barre de connexion
-        conn_bar = QHBoxLayout()
+        conn_bar_widget = QWidget()
+        conn_bar = QHBoxLayout(conn_bar_widget)
+        conn_bar.setContentsMargins(0, 0, 0, 0)
         self._status_indicator = QLabel("●")
         self._status_indicator.setStyleSheet("color: gray; font-size: 16px;")
         self._status_label = QLabel("Déconnecté")
@@ -114,14 +118,18 @@ class ControlWindow(QMainWindow):
         conn_bar.addWidget(self._status_label)
         conn_bar.addStretch()
         conn_bar.addWidget(self._connect_btn)
-        main_layout.addLayout(conn_bar)
+        main_layout.addWidget(conn_bar_widget)
+        self._focus_hidden_widgets.append(conn_bar_widget)
 
         # Sélecteur de layout
         self._layout_selector = LayoutSelector(self.session)
         main_layout.addWidget(self._layout_selector)
+        self._focus_hidden_widgets.append(self._layout_selector)
 
         # Source de contenu : slides / navigateur
-        source_bar = QHBoxLayout()
+        source_bar_widget = QWidget()
+        source_bar = QHBoxLayout(source_bar_widget)
+        source_bar.setContentsMargins(0, 0, 0, 0)
         self._slides_btn = QPushButton("Slides")
         self._browser_btn = QPushButton("Navigateur")
         self._open_folder_btn = QPushButton("📁 Ouvrir dossier")
@@ -147,10 +155,13 @@ class ControlWindow(QMainWindow):
         source_bar.addWidget(self._browser_btn)
         source_bar.addWidget(self._open_folder_btn)
         source_bar.addStretch()
-        main_layout.addLayout(source_bar)
+        main_layout.addWidget(source_bar_widget)
+        self._focus_hidden_widgets.append(source_bar_widget)
 
         # Sélection source caméra
-        camera_bar = QHBoxLayout()
+        camera_bar_widget = QWidget()
+        camera_bar = QHBoxLayout(camera_bar_widget)
+        camera_bar.setContentsMargins(0, 0, 0, 0)
         camera_label = QLabel("Source caméra :")
         camera_label.setStyleSheet("color: #aaa;")
         self._camera_combo = QComboBox()
@@ -174,11 +185,14 @@ class ControlWindow(QMainWindow):
         camera_bar.addWidget(self._camera_combo)
         camera_bar.addWidget(self._refresh_camera_btn)
         camera_bar.addStretch()
-        main_layout.addLayout(camera_bar)
+        main_layout.addWidget(camera_bar_widget)
+        self._focus_hidden_widgets.append(camera_bar_widget)
 
         # Section Exposés
         if self._expose_repo is not None:
-            expose_bar = QHBoxLayout()
+            expose_bar_widget = QWidget()
+            expose_bar = QHBoxLayout(expose_bar_widget)
+            expose_bar.setContentsMargins(0, 0, 0, 0)
             expose_label = QLabel("Exposé :")
             expose_label.setStyleSheet("color: #aaa;")
             self._expose_combo = QComboBox()
@@ -220,13 +234,15 @@ class ControlWindow(QMainWindow):
             expose_bar.addWidget(import_expose_btn)
             expose_bar.addWidget(add_slide_btn)
             expose_bar.addStretch()
-            main_layout.addLayout(expose_bar)
+            main_layout.addWidget(expose_bar_widget)
+            self._focus_hidden_widgets.append(expose_bar_widget)
             self._refresh_expose_combo()
 
         # Slide info
         self._slide_info = QLabel("Aucune slide chargée")
         self._slide_info.setStyleSheet("color: #aaa; font-size: 13px;")
         main_layout.addWidget(self._slide_info)
+        self._focus_hidden_widgets.append(self._slide_info)
 
         # Navigation slides
         nav_layout = QHBoxLayout()
@@ -249,16 +265,21 @@ class ControlWindow(QMainWindow):
         main_layout.addWidget(self._recording_panel)
 
         # Plein écran toggle
-        fullscreen_bar = QHBoxLayout()
+        fullscreen_bar_widget = QWidget()
+        fullscreen_bar = QHBoxLayout(fullscreen_bar_widget)
+        fullscreen_bar.setContentsMargins(0, 0, 0, 0)
         self._fullscreen_check = QCheckBox("Plein écran présentation (F11)")
         self._fullscreen_check.setStyleSheet("color: #ccc;")
         self._fullscreen_check.toggled.connect(self._toggle_fullscreen)
         fullscreen_bar.addWidget(self._fullscreen_check)
         fullscreen_bar.addStretch()
-        main_layout.addLayout(fullscreen_bar)
+        main_layout.addWidget(fullscreen_bar_widget)
+        self._focus_hidden_widgets.append(fullscreen_bar_widget)
 
         # Simulation viewport navigateur (Mobile / Tablette / PC)
-        viewport_bar = QHBoxLayout()
+        viewport_bar_widget = QWidget()
+        viewport_bar = QHBoxLayout(viewport_bar_widget)
+        viewport_bar.setContentsMargins(0, 0, 0, 0)
         viewport_label = QLabel("Viewport web :")
         viewport_label.setStyleSheet("color: #aaa;")
         viewport_bar.addWidget(viewport_label)
@@ -284,7 +305,8 @@ class ControlWindow(QMainWindow):
             self._viewport_presets.append(btn)
 
         viewport_bar.addStretch()
-        main_layout.addLayout(viewport_bar)
+        main_layout.addWidget(viewport_bar_widget)
+        self._focus_hidden_widgets.append(viewport_bar_widget)
 
         main_layout.addStretch()
 
@@ -303,9 +325,10 @@ class ControlWindow(QMainWindow):
 
         # Favoris
         self._bookmarks_panel = BookmarksPanel(favorite_repo=self._favorite_repo)
-        bookmarks_dock = QDockWidget("Favoris")
-        bookmarks_dock.setWidget(self._bookmarks_panel)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, bookmarks_dock)
+        self._bookmarks_dock = QDockWidget("Favoris")
+        self._bookmarks_dock.setWidget(self._bookmarks_panel)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._bookmarks_dock)
+        self._focus_hidden_widgets.append(self._bookmarks_dock)
 
         # Status bar
         self._statusbar = QStatusBar()
@@ -385,6 +408,9 @@ class ControlWindow(QMainWindow):
             if key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4):
                 mode = LayoutMode(key - Qt.Key.Key_0)
                 self.session.layout = mode
+                return True
+            if key == Qt.Key.Key_F6:
+                self._toggle_focus_mode()
                 return True
             modifiers = event.modifiers()
             if modifiers == Qt.KeyboardModifier.ControlModifier:
@@ -480,6 +506,21 @@ class ControlWindow(QMainWindow):
 
     def _toggle_fullscreen_key(self):
         self._fullscreen_check.setChecked(not self._fullscreen_check.isChecked())
+
+    def _toggle_focus_mode(self):
+        """Active/désactive le mode focus (F6)."""
+        self._focus_mode = not self._focus_mode
+        for widget in self._focus_hidden_widgets:
+            widget.setVisible(not self._focus_mode)
+        if self._focus_mode:
+            self._statusbar.showMessage("Mode focus activé (F6 pour désactiver)")
+        else:
+            self._statusbar.showMessage("Mode focus désactivé")
+
+    @property
+    def focus_mode(self) -> bool:
+        """True si le mode focus est actif."""
+        return self._focus_mode
 
     def _on_obs_error(self, message: str):
         self._statusbar.showMessage(f"Erreur OBS : {message}", 5000)
