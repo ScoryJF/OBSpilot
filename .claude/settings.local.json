@@ -6,7 +6,8 @@
       "Bash(.venv/Scripts/python -m pytest:*)",
       "Bash(wc:*)",
       "Bash(python:*)",
-      "Bash(winget install:*)"
+      "Bash(winget install:*)",
+      "Bash(git add:*)"
     ]
   }
 }

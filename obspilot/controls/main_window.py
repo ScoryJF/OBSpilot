@@ -32,6 +32,7 @@ from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
 from obspilot.services.next_action import determine_next_action, format_next_action
+from obspilot.services.presentation_mode import determine_mode_with_history, format_mode, PresentationMode
 from obspilot.services.recommendations import format_recommendations, get_recommendations
 from obspilot.services.session_summary import build_session_summary
 
@@ -73,6 +74,8 @@ class ControlWindow(QMainWindow):
                 background: #333; padding: 4px; text-align: left;
             }
         """)
+
+        self._previous_mode: PresentationMode | None = None
 
         self._build_ui()
         self._connect_signals()
@@ -698,9 +701,13 @@ class ControlWindow(QMainWindow):
         if recs:
             parts.append(f"{len(recs)} conseil{'s' if len(recs) > 1 else ''}")
 
+        # Mode de présentation (calculé dans tous les cas)
+        mode = determine_mode_with_history(summary, self._previous_mode)
+        self._previous_mode = mode
+
         if not parts:
             self._diag_label.setText("")
-            self._diag_label.setToolTip("")
+            self._diag_label.setToolTip(format_mode(mode))
             self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
             self._update_action_button(None)
             return
@@ -716,9 +723,9 @@ class ControlWindow(QMainWindow):
         self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
         self._diag_label.setText(" | ".join(parts))
 
-        # Tooltip : action suivante + diagnostics + recommandations
+        # Tooltip : mode + action suivante + diagnostics + recommandations
         action = determine_next_action(summary)
-        tooltip_parts = [format_next_action(action)]
+        tooltip_parts = [format_mode(mode), format_next_action(action)]
         if warnings:
             tooltip_parts.append(format_warnings(warnings))
         if recs:
