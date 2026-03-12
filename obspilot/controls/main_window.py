@@ -30,6 +30,8 @@ from obspilot.controls.timeline_bar import TimelineBar
 from obspilot.models.session import ContentSource, LayoutMode, Session
 from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
+from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
+from obspilot.services.session_summary import build_session_summary
 
 if TYPE_CHECKING:
     from obspilot.db.protocols import (
@@ -73,6 +75,7 @@ class ControlWindow(QMainWindow):
         self._build_ui()
         self._connect_signals()
         self._install_key_filter()
+        self._refresh_diagnostics()
 
     def _build_ui(self):
         # Widget central
@@ -273,6 +276,11 @@ class ControlWindow(QMainWindow):
         self.setStatusBar(self._statusbar)
         self._statusbar.showMessage("OBSpilot v3.0.0 — Prêt")
 
+        # Indicateur diagnostics (permanent dans la status bar)
+        self._diag_label = QLabel("")
+        self._diag_label.setStyleSheet("color: #888; padding: 0 8px;")
+        self._statusbar.addPermanentWidget(self._diag_label)
+
     def _connect_signals(self):
         self.session.connection_changed.connect(self._on_connection_changed)
         self.session.slide_changed.connect(self._on_slide_changed)
@@ -287,6 +295,10 @@ class ControlWindow(QMainWindow):
         self._timeline.slides_deleted.connect(self._on_slides_deleted)
         self._timeline.slides_duplicated.connect(self._on_slides_duplicated)
         self._timeline.insert_requested.connect(self._on_insert_requested)
+        # Rafraîchir les diagnostics sur les changements d'état
+        self.session.connection_changed.connect(lambda _: self._refresh_diagnostics())
+        self.session.slide_changed.connect(lambda _: self._refresh_diagnostics())
+        self.session.layout_changed.connect(lambda _: self._refresh_diagnostics())
 
     def _install_key_filter(self):
         self.installEventFilter(self)
@@ -581,6 +593,32 @@ class ControlWindow(QMainWindow):
         if len(self.slide_deck) > 0:
             idx = min(self.session.current_slide, len(self.slide_deck) - 1)
             self._timeline.set_current(idx)
+
+    # -- Diagnostics -------------------------------------------------------
+
+    def _refresh_diagnostics(self):
+        """Met à jour l'indicateur de diagnostics dans la status bar."""
+        summary = build_session_summary(self.session, self.slide_deck, self.obs_client)
+        warnings = run_diagnostics(summary)
+
+        if not warnings:
+            self._diag_label.setText("")
+            self._diag_label.setToolTip("")
+            return
+
+        errors = sum(1 for w in warnings if w.severity == Severity.ERROR)
+        warns = sum(1 for w in warnings if w.severity == Severity.WARNING)
+
+        parts = []
+        if errors:
+            parts.append(f"{errors} erreur{'s' if errors > 1 else ''}")
+        if warns:
+            parts.append(f"{warns} alerte{'s' if warns > 1 else ''}")
+
+        color = "#f44336" if errors else "#ff9800"
+        self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
+        self._diag_label.setText(" | ".join(parts))
+        self._diag_label.setToolTip(format_warnings(warnings))
 
     def closeEvent(self, event):
         self._notes_panel.save_all()
