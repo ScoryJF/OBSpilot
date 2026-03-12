@@ -1,9 +1,12 @@
 """Wrapper OBS WebSocket avec signaux Qt."""
 
 import base64
+import logging
 
 import obsws_python as obs
 from PySide6.QtCore import QObject, Signal
+
+logger = logging.getLogger("obspilot")
 
 
 class OBSClient(QObject):
@@ -26,9 +29,11 @@ class OBSClient(QObject):
         """Connexion au serveur OBS WebSocket."""
         try:
             self._client = obs.ReqClient(host=host, port=port, password=password)
+            logger.info("Connecté à OBS %s:%s", host, port)
             self.connected.emit()
         except Exception as e:
             self._client = None
+            logger.error("Connexion OBS échouée %s:%s — %s", host, port, e)
             self.error.emit(str(e))
 
     def disconnect(self):
@@ -37,7 +42,7 @@ class OBSClient(QObject):
             try:
                 self._client.base_client.ws.close()
             except Exception:
-                pass
+                logger.debug("Erreur lors de la fermeture WebSocket", exc_info=True)
             self._client = None
             self.disconnected.emit()
 
@@ -86,6 +91,7 @@ class OBSClient(QObject):
                     "timecode": getattr(status, "output_timecode", "00:00:00"),
                 }
             except Exception:
+                logger.warning("Impossible de récupérer le statut d'enregistrement", exc_info=True)
                 return None
         return None
 
@@ -106,7 +112,7 @@ class OBSClient(QObject):
             png_bytes = base64.b64decode(img_data)
             self.screenshot_ready.emit(png_bytes)
         except Exception:
-            pass
+            logger.debug("Échec screenshot source=%s", source_name, exc_info=True)
 
     def get_scene_list(self) -> list[str]:
         if self._client:
@@ -114,6 +120,7 @@ class OBSClient(QObject):
                 resp = self._client.get_scene_list()
                 return [s["sceneName"] for s in resp.scenes]
             except Exception:
+                logger.warning("Impossible de récupérer la liste des scènes", exc_info=True)
                 return []
         return []
 
@@ -123,5 +130,6 @@ class OBSClient(QObject):
                 resp = self._client.get_current_program_scene()
                 return resp.scene_name
             except Exception:
+                logger.warning("Impossible de récupérer la scène courante", exc_info=True)
                 return None
         return None

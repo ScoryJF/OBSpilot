@@ -1,55 +1,63 @@
 # OBSpilot
 
-OBSpilot est une application Python permettant de **contrôler OBS Studio** via son API WebSocket.
+OBSpilot est un **studio intégré de présentation piloté par OBS Studio**.
 
-Le projet propose :
+L'application propose une architecture à **double fenêtre** :
 
-- une **interface graphique** basée sur `customtkinter`
-- une **interface web alternative**
-- une architecture modulaire permettant d'évoluer vers un **assistant intelligent pour la production vidéo**
+- une **fenêtre de présentation** (frameless, capturée par OBS)
+- une **fenêtre de contrôle** (pilotage, navigation, notes, favoris)
 
-Le projet vise à devenir un **copilote OBS capable d'analyser et d'optimiser un workflow de production vidéo**.
+L'interface est construite avec **PySide6** et communique avec OBS via **WebSocket**.
 
 ---
 
-# Fonctionnalités
+## Fonctionnalités
 
 - connexion à OBS Studio via WebSocket
-- gestion des scènes
-- gestion des sources
-- exécution d'actions OBS
-- interface graphique desktop
-- interface web alternative
-- architecture extensible pour automatisation et analyse
+- affichage de slides (depuis un dossier ou un exposé en base de données)
+- navigateur web intégré (multi-onglets, simulation viewport)
+- - aperçu caméra via screenshots OBS (fonctionnalité en cours de fiabilisation)
+- 4 modes de layout (caméra plein écran, caméra en coin, contenu plein écran, split 50/50)
+- panneau d'enregistrement (REC / PAUSE / STOP)
+- barre de miniatures avec drag-and-drop et multi-sélection
+- panneau de notes par slide
+- gestion de favoris (URLs avec stockage optionnel de mots de passe)
+- raccourcis clavier (navigation slides, enregistrement, layouts, plein écran)
+- base de données locale SQLite (exposés, images, favoris)
 
 ---
 
-# Prérequis
+## Prérequis
 
 - Python **3.12+**
-- OBS Studio
-- Plugin **obs-websocket** activé
-
-Par défaut OBS utilise :
-Port : 4455
+- OBS Studio avec **obs-websocket** activé (port par défaut : 4455)
 
 ---
 
-# Installation
+## Installation
 
 Cloner le projet :
 
 ```bash
-git clone <url-du-repo>
+git clone https://github.com/ScoryJF/OBSpilot.git
 cd OBSpilot
+```
 
-Installer le projet en mode développement :
+Installer en mode développement :
+
+```bash
 pip install -e ".[dev]"
+```
 
-Configuration
+---
 
-Créer un fichier .env à partir du modèle :
-cp .env.example .env
+## Configuration
+
+Créer un fichier `.env` à partir du modèle :
+
+```bash
+Copy-Item .env.example .env
+```
 
 Variables disponibles :
 
@@ -59,107 +67,139 @@ Variables disponibles :
 | OBS_PORT     | 4455      | Port WebSocket         |
 | OBS_PASSWORD | *(vide)*  | Mot de passe WebSocket |
 
-Exemple :
-OBS_HOST=localhost
-OBS_PORT=4455
-OBS_PASSWORD=
+---
 
-Lancement
+## Lancement
 
-Via la commande installée
+Via la commande installée :
+
+```bash
 obspilot
+```
 
-Via le module Python
+Via le module Python :
+
+```bash
 python -m obspilot
+```
 
-Via le script utilitaire
+Via le script utilitaire :
+
+```bash
 python scripts/pilot.py
+```
 
-Structure du projet
+---
+
+## Structure du projet
+
+```
 OBSpilot/
-├── obspilot/                 # Code principal
+├── obspilot/                     # Code principal
 │   ├── __init__.py
-│   ├── __main__.py           # Point d'entrée python -m obspilot
-│   ├── config.py             # Chargement configuration .env
-│   ├── source_types.py       # Types de sources OBS
-│   ├── app.py                # Application principale
+│   ├── __main__.py               # Point d'entrée python -m obspilot
+│   ├── app.py                    # Orchestrateur : crée les fenêtres et câble les signaux
+│   ├── config.py                 # Chargement configuration .env
+│   ├── obs_client.py             # Client OBS WebSocket (wrapper obsws-python)
+│   ├── source_types.py           # Mapping des types de sources OBS
 │   │
-│   ├── controls/             # Logique de contrôle OBS
-│   ├── db/                   # Persistance / mémoire
-│   ├── models/               # Modèles métier
-│   └── presentation/         # Interface graphique
+│   ├── models/                   # État métier
+│   │   ├── session.py            # État global (layout, slide, connexion) avec signaux Qt
+│   │   └── slide_deck.py         # Collection de slides (dossier ou exposé DB)
+│   │
+│   ├── presentation/             # Fenêtre de présentation (capturée par OBS)
+│   │   ├── window.py             # Fenêtre frameless draggable et redimensionnable
+│   │   ├── slide_widget.py       # Affichage slide avec mise à l'échelle
+│   │   ├── camera_widget.py      # Aperçu caméra via screenshots OBS
+│   │   ├── browser_widget.py     # Navigateur web multi-onglets
+│   │   └── layout_manager.py     # Positionnement des widgets selon le layout actif
+│   │
+│   ├── controls/                 # Fenêtre de contrôle
+│   │   ├── main_window.py        # Fenêtre principale de contrôle
+│   │   ├── recording_panel.py    # Panneau enregistrement (REC/PAUSE/STOP + chrono)
+│   │   ├── timeline_bar.py       # Barre de miniatures (sélection, drag-and-drop)
+│   │   ├── notes_panel.py        # Éditeur de notes par slide
+│   │   ├── bookmarks_panel.py    # Gestion de favoris URL
+│   │   ├── connection_dialog.py  # Dialogue de connexion OBS
+│   │   └── layout_selector.py    # Sélecteur de layout (4 modes)
+│   │
+│   └── db/                       # Persistance locale (SQLite)
+│       ├── connection.py         # Connexion et initialisation DB
+│       ├── schema.py             # Migrations versionnées
+│       ├── protocols.py          # Interfaces des repositories
+│       ├── repo_images.py        # Repository images
+│       ├── repo_exposes.py       # Repository exposés
+│       ├── repo_favorites.py     # Repository favoris
+│       └── crypto.py             # Chiffrement local des mots de passe
 │
-├── scripts/                  # Scripts utilitaires
+├── tests/                        # Tests pytest + pytest-qt
+├── scripts/                      # Scripts utilitaires
 │   └── pilot.py
-│
-├── tests/                    # Tests pytest
-│
-├── docs/                     # Documentation du projet
-│   ├── CLAUDE.md
-│   ├── VISION.md
-│   ├── ARCHITECTURE.md
-│   ├── LEARNING.md
-│   ├── VIDEO_KNOWLEDGE.md
-│   ├── OBS_DOMAIN.md
-│   └── ROADMAP.md
-│
-├── archives/                 # Anciennes versions du projet
-│   ├── v1_archive/
-│   └── v2_archive/
-│
+├── docs/                         # Documentation projet
+├── archives/                     # Anciennes versions (v1, v2)
 ├── pyproject.toml
 ├── .env.example
 ├── .gitignore
 └── README.md
+```
 
-Interface web
+---
 
-Une interface web alternative est disponible :
+## Dépendances
 
-obspilot/web/pilot.html
+| Package        | Rôle                          |
+| -------------- | ----------------------------- |
+| PySide6        | Interface graphique Qt        |
+| obsws-python   | Communication WebSocket OBS   |
+| python-dotenv  | Chargement fichier .env       |
+| Pillow         | Manipulation d'images         |
+| cryptography   | Chiffrement local (Fernet)    |
 
-Ouvrir ce fichier dans un navigateur pour utiliser l'interface web.
+Dépendances de développement : `pytest`, `pytest-qt`, `ruff`
 
-Cette interface nécessite la bibliothèque :
+---
 
-obs-websocket-js
-Tests
+## Tests
 
-Exécuter les tests avec :
-
+```bash
 python -m pytest tests/ -v
-Linter
+```
 
-Vérifier le code avec :
+## Linter
 
+```bash
 ruff check obspilot/
-Objectif du projet
+```
 
-OBSpilot a pour objectif d'évoluer vers un assistant intelligent pour la production vidéo avec OBS.
+---
 
-À terme le système devra pouvoir :
-
-analyser une configuration OBS
-
-détecter des problèmes
-
-suggérer des améliorations
-
-automatiser certaines actions
-
-apprendre des workflows utilisateur
-
-La documentation d'architecture et de vision est disponible dans :
-
-docs/
-Sécurité
+## Sécurité
 
 Les informations sensibles ne doivent jamais être commitées.
 
-Le fichier .env est ignoré par Git.
+Le fichier `.env` est ignoré par Git. Utiliser `.env.example` comme modèle.
 
-Utiliser .env.example comme modèle de configuration.
+Les mots de passe des favoris sont chiffrés localement (Fernet, clé dérivée de la machine).
 
-Licence
+---
 
-Projet open-source.
+## Documentation
+
+La documentation détaillée est disponible dans `docs/` :
+
+- `ARCHITECTURE.md` — Architecture et responsabilités des modules
+- `ROADMAP.md` — Plan d'évolution progressif
+- `VISION.md` — Vision long terme du projet
+- `OBS_DOMAIN.md` — Connaissances métier OBS
+- `VIDEO_KNOWLEDGE.md` — Connaissances techniques vidéo
+- `LEARNING.md` — Système d'apprentissage progressif
+- `PROJECT_STATE.md` — État actuel du projet
+- `CLAUDE.md` — Instructions pour l'assistant IA
+
+---
+
+## Licence
+
+À définir.
+
+
