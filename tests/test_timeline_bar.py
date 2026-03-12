@@ -223,5 +223,81 @@ class TestCueIndicators:
 
         # Le tooltip contient les deux repères
         tip = bar._cue_indicators[0].toolTip()
-        assert "marker" in tip or "●" in tip
+        assert "Repère" in tip or "●" in tip
         assert "pause" in tip or "❚❚" in tip
+
+
+class TestNextCueHighlight:
+    """Tests de la mise en évidence du prochain cue dans la timeline."""
+
+    def test_next_cue_highlighted(self, qtbot, mock_deck):
+        """La prochaine slide avec cue après la courante est en violet."""
+        sheet = CueSheet()
+        sheet.add(3, SlideCue(CueType.PAUSE))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+        bar.set_current(0)
+
+        # Slide 3 doit avoir la bordure violet (#ab47bc)
+        assert "#ab47bc" in bar._thumbnails[3].styleSheet()
+        # Slide 1 reste neutre
+        assert "#555" in bar._thumbnails[1].styleSheet()
+
+    def test_next_cue_updates_on_navigation(self, qtbot, mock_deck):
+        """Le prochain cue se met à jour quand on change de slide."""
+        sheet = CueSheet()
+        sheet.add(2, SlideCue(CueType.MARKER))
+        sheet.add(4, SlideCue(CueType.PAUSE))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        bar.set_current(0)
+        assert "#ab47bc" in bar._thumbnails[2].styleSheet()
+
+        # Avancer après slide 2 → prochain cue = slide 4
+        bar.set_current(3)
+        assert "#ab47bc" in bar._thumbnails[4].styleSheet()
+        # Slide 2 n'est plus le prochain cue
+        assert "#ab47bc" not in bar._thumbnails[2].styleSheet()
+
+    def test_no_next_cue_on_last(self, qtbot, mock_deck):
+        """Pas de mise en évidence si on est après le dernier cue."""
+        sheet = CueSheet()
+        sheet.add(1, SlideCue(CueType.MARKER))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+
+        bar.set_current(3)
+        # Aucun cue après slide 3 → pas de violet
+        for i, thumb in enumerate(bar._thumbnails):
+            if i != 3:  # pas la slide courante
+                assert "#ab47bc" not in thumb.styleSheet()
+
+    def test_no_cue_sheet_no_highlight(self, qtbot, mock_deck):
+        """Sans cue_sheet, pas de mise en évidence."""
+        bar = TimelineBar(mock_deck)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+        bar.set_current(0)
+
+        for i, thumb in enumerate(bar._thumbnails):
+            if i != 0:
+                assert "#ab47bc" not in thumb.styleSheet()
+
+    def test_current_slide_cue_not_highlighted_as_next(self, qtbot, mock_deck):
+        """La slide courante avec cue n'est pas marquée comme 'prochain cue'."""
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER))
+        sheet.add(3, SlideCue(CueType.PAUSE))
+        bar = TimelineBar(mock_deck, cue_sheet=sheet)
+        qtbot.addWidget(bar)
+        bar.load_slides()
+        bar.set_current(0)
+
+        # Slide 0 est courante (orange), pas violet
+        assert "#f39c12" in bar._thumbnails[0].styleSheet()
+        # Slide 3 est le prochain cue
+        assert "#ab47bc" in bar._thumbnails[3].styleSheet()

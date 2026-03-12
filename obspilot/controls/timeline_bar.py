@@ -224,12 +224,9 @@ class TimelineBar(QScrollArea):
             label.setToolTip("")
 
     def set_current(self, index: int):
-        if 0 <= self._current < len(self._thumbnails):
-            if self._current not in self._selected_indices:
-                self._thumbnails[self._current].set_selected(False)
         self._current = index
+        self._refresh_highlights()
         if 0 <= index < len(self._thumbnails):
-            self._thumbnails[index].set_selected(True)
             self.ensureWidgetVisible(self._thumbnails[index])
 
     # -- Multi-sélection ---------------------------------------------------
@@ -259,12 +256,24 @@ class TimelineBar(QScrollArea):
         self.selection_changed.emit(sorted(self._selected_indices))
         self.slide_clicked.emit(index)
 
+    def _next_cue_index(self) -> int | None:
+        """Retourne l'index de la prochaine slide avec cue après _current."""
+        if self._cue_sheet is None or self._current < 0:
+            return None
+        for i in range(self._current + 1, len(self._thumbnails)):
+            if self._cue_sheet.has_cue(i):
+                return i
+        return None
+
     def _refresh_highlights(self):
+        next_cue = self._next_cue_index()
         for i, thumb in enumerate(self._thumbnails):
             if i in self._selected_indices:
                 thumb.set_highlight("#2196f3")  # bleu multi-sélection
             elif i == self._current:
                 thumb.set_highlight("#f39c12")  # orange courant
+            elif i == next_cue:
+                thumb.set_highlight("#ab47bc")  # violet prochain cue
             else:
                 thumb.set_highlight("#555")
 
