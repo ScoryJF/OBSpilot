@@ -8,6 +8,7 @@ from typing import Protocol, runtime_checkable
 from obspilot.db.repo_exposes import ExposeDetail, ExposeRecord
 from obspilot.db.repo_favorites import FavoriteRecord
 from obspilot.db.repo_images import ImageRecord
+from obspilot.services.cues import CueSheet
 
 
 @runtime_checkable
@@ -83,3 +84,14 @@ class FavoriteRepoProtocol(Protocol):
                password: str | None = None) -> None: ...
 
     def delete(self, fav_id: str) -> bool: ...
+
+
+@runtime_checkable
+class CueRepoProtocol(Protocol):
+    """Interface publique du repository de cues."""
+
+    def load(self, expose_id: str) -> CueSheet: ...
+
+    def save(self, expose_id: str, sheet: CueSheet) -> None: ...
+
+    def delete(self, expose_id: str) -> None: ...

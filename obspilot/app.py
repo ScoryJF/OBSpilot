@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from obspilot.controls.main_window import ControlWindow
 from obspilot.db import (
+    CueRepository,
     ExposeRepository,
     FavoriteRepository,
     ImageRepository,
@@ -55,6 +56,7 @@ def main():
     image_repo = ImageRepository(conn, library_dir)
     expose_repo = ExposeRepository(conn)
     favorite_repo = FavoriteRepository(conn)
+    cue_repo = CueRepository(conn)
 
     # Objets partagés
     session = Session()
@@ -85,6 +87,7 @@ def main():
         image_repo=image_repo,
         expose_repo=expose_repo,
         favorite_repo=favorite_repo,
+        cue_repo=cue_repo,
         library_dir=library_dir,
     )
 

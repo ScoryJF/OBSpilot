@@ -44,6 +44,18 @@ MIGRATIONS: dict[int, str] = {
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
     """,
+    2: """
+        CREATE TABLE IF NOT EXISTS expose_cues (
+            expose_id TEXT NOT NULL,
+            slide_position INTEGER NOT NULL,
+            cue_type TEXT NOT NULL,
+            label TEXT DEFAULT '',
+            FOREIGN KEY (expose_id) REFERENCES exposes(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_expose_cues_expose
+            ON expose_cues(expose_id, slide_position);
+    """,
 }
 
 

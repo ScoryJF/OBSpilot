@@ -18,16 +18,17 @@ def test_apply_migrations_creates_tables(db_conn):
     assert "exposes" in tables
     assert "expose_images" in tables
     assert "favorite_urls" in tables
+    assert "expose_cues" in tables
 
 
-def test_schema_version_is_1(db_conn):
-    assert get_current_version(db_conn) == 1
+def test_schema_version_is_2(db_conn):
+    assert get_current_version(db_conn) == 2
 
 
 def test_migrations_idempotent(db_conn):
     """Appliquer les migrations deux fois ne casse rien."""
     apply_migrations(db_conn)
-    assert get_current_version(db_conn) == 1
+    assert get_current_version(db_conn) == 2
 
 
 def test_foreign_keys_enabled(db_conn):

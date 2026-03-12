@@ -39,6 +39,7 @@ from obspilot.services.session_summary import build_session_summary
 
 if TYPE_CHECKING:
     from obspilot.db.protocols import (
+        CueRepoProtocol,
         ExposeRepoProtocol,
         FavoriteRepoProtocol,
         ImageRepoProtocol,
@@ -53,6 +54,7 @@ class ControlWindow(QMainWindow):
                  image_repo: ImageRepoProtocol | None = None,
                  expose_repo: ExposeRepoProtocol | None = None,
                  favorite_repo: FavoriteRepoProtocol | None = None,
+                 cue_repo: CueRepoProtocol | None = None,
                  library_dir: Path | None = None,
                  parent=None):
         super().__init__(parent)
@@ -63,6 +65,7 @@ class ControlWindow(QMainWindow):
         self._image_repo = image_repo
         self._expose_repo = expose_repo
         self._favorite_repo = favorite_repo
+        self._cue_repo = cue_repo
         self._library_dir = library_dir
 
         self.setWindowTitle("OBSpilot — Contrôle")
@@ -547,6 +550,8 @@ class ControlWindow(QMainWindow):
         """Ouvre l'exposé sélectionné dans le combo."""
         if self._expose_repo is None or self._library_dir is None:
             return
+        # Sauvegarder les cues de l'exposé précédent
+        self._save_cues()
         expose_id = self._expose_combo.currentData()
         if not expose_id:
             return
@@ -555,6 +560,13 @@ class ControlWindow(QMainWindow):
             return
         self.slide_deck.load_expose(detail, self._library_dir, self._expose_repo,
                                     self._image_repo)
+        # Charger les cues depuis la DB
+        if self._cue_repo is not None:
+            self.cue_sheet = self._cue_repo.load(expose_id)
+            self._timeline.set_cue_sheet(self.cue_sheet)
+        else:
+            self.cue_sheet = CueSheet()
+            self._timeline.set_cue_sheet(self.cue_sheet)
         self._timeline.load_slides()
         if len(self.slide_deck) > 0:
             self._goto_slide(0)
@@ -843,9 +855,17 @@ class ControlWindow(QMainWindow):
             if folder and Path(folder).is_dir():
                 self._open_slide_folder(folder)
 
+    def _save_cues(self):
+        """Sauvegarde les cues de l'exposé courant dans la DB."""
+        if (self._cue_repo is not None
+                and self.slide_deck.is_expose
+                and self.slide_deck._expose_id):
+            self._cue_repo.save(self.slide_deck._expose_id, self.cue_sheet)
+
     def closeEvent(self, event):
         self._save_geometry()
         self._save_preferences()
+        self._save_cues()
         self._notes_panel.save_all()
         if self.presentation_window:
             self.presentation_window.close()
