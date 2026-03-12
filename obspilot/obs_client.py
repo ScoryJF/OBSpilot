@@ -177,6 +177,7 @@ class OBSClient(QObject):
                 img_format="png",
                 width=width,
                 height=height,
+                quality=-1,
             )
             img_data = resp.image_data
             if img_data.startswith("data:"):
