@@ -113,8 +113,6 @@ class ControlWindow(QMainWindow):
         self._slides_btn = QPushButton("Slides")
         self._browser_btn = QPushButton("Navigateur")
         self._open_folder_btn = QPushButton("📁 Ouvrir dossier")
-        self._camera_source_label = QLabel("Source caméra :")
-        self._camera_source_label.setStyleSheet("color: #aaa;")
 
         for btn in (self._slides_btn, self._browser_btn):
             btn.setCheckable(True)
@@ -138,6 +136,33 @@ class ControlWindow(QMainWindow):
         source_bar.addWidget(self._open_folder_btn)
         source_bar.addStretch()
         main_layout.addLayout(source_bar)
+
+        # Sélection source caméra
+        camera_bar = QHBoxLayout()
+        camera_label = QLabel("Source caméra :")
+        camera_label.setStyleSheet("color: #aaa;")
+        self._camera_combo = QComboBox()
+        self._camera_combo.setStyleSheet(
+            "QComboBox { background: #3a3a3a; color: #ddd; "
+            "padding: 4px; border: 1px solid #555; }"
+        )
+        self._camera_combo.setMinimumWidth(200)
+        self._camera_combo.addItem("— Aucune —", "")
+        self._camera_combo.currentIndexChanged.connect(self._on_camera_source_changed)
+
+        self._refresh_camera_btn = QPushButton("↻")
+        self._refresh_camera_btn.setToolTip("Rafraîchir les sources")
+        self._refresh_camera_btn.setStyleSheet(
+            "QPushButton { background: #555; color: white; "
+            "padding: 4px 8px; border: none; }"
+        )
+        self._refresh_camera_btn.clicked.connect(self._refresh_camera_sources)
+
+        camera_bar.addWidget(camera_label)
+        camera_bar.addWidget(self._camera_combo)
+        camera_bar.addWidget(self._refresh_camera_btn)
+        camera_bar.addStretch()
+        main_layout.addLayout(camera_bar)
 
         # Section Exposés
         if self._expose_repo is not None:
@@ -286,6 +311,7 @@ class ControlWindow(QMainWindow):
         self.session.slide_changed.connect(self._on_slide_changed)
         self.session.content_source_changed.connect(self._on_content_source_changed)
         self.obs_client.connected.connect(lambda: self._set_connected(True))
+        self.obs_client.connected.connect(self._refresh_camera_sources)
         self.obs_client.disconnected.connect(lambda: self._set_connected(False))
         self.obs_client.error.connect(self._on_obs_error)
         self._timeline.slide_clicked.connect(self._goto_slide)
@@ -433,6 +459,36 @@ class ControlWindow(QMainWindow):
         self.session.content_source = ContentSource.BROWSER
         if self.presentation_window and self.presentation_window.browser_widget:
             self.presentation_window.browser_widget.navigate_to(url)
+
+    # -- Source caméra ---------------------------------------------------
+
+    def _refresh_camera_sources(self):
+        """Recharge la liste des sources disponibles depuis OBS."""
+        current = self._camera_combo.currentData()
+        self._camera_combo.blockSignals(True)
+        self._camera_combo.clear()
+        self._camera_combo.addItem("— Aucune —", "")
+
+        if self.obs_client.is_connected:
+            sources = self.obs_client.get_input_list()
+            for name in sources:
+                self._camera_combo.addItem(name, name)
+
+            # Restaurer la sélection précédente si toujours disponible
+            if current:
+                idx = self._camera_combo.findData(current)
+                if idx >= 0:
+                    self._camera_combo.setCurrentIndex(idx)
+
+        self._camera_combo.blockSignals(False)
+        # Appliquer la sélection courante
+        self._on_camera_source_changed(self._camera_combo.currentIndex())
+
+    def _on_camera_source_changed(self, index: int):
+        """Applique le changement de source caméra."""
+        source_name = self._camera_combo.currentData() or ""
+        if self.presentation_window and self.presentation_window.camera_widget:
+            self.presentation_window.camera_widget.source_name = source_name
 
     # -- Exposés ---------------------------------------------------------
 
