@@ -1,0 +1,328 @@
+"""Barre de timeline avec miniatures de slides."""
+
+from __future__ import annotations
+
+import json
+
+from PySide6.QtCore import QMimeData, Qt, Signal
+from PySide6.QtGui import QDrag, QPixmap
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QScrollArea,
+    QWidget,
+)
+
+from obspilot.models.slide_deck import SlideDeck
+
+THUMB_WIDTH = 120
+THUMB_HEIGHT = 68
+DRAG_THRESHOLD = 10
+
+
+class ThumbnailLabel(QLabel):
+    """Miniature cliquable d'une slide."""
+
+    clicked = Signal(int, object)  # (index, modifiers)
+
+    def __init__(self, index: int, parent=None):
+        super().__init__(parent)
+        self.index = index
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(THUMB_WIDTH, THUMB_HEIGHT)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._highlight = "#555"
+        self._update_style()
+        self._drag_start_pos = None
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_start_pos = event.pos()
+            self.clicked.emit(self.index, event.modifiers())
+
+    def mouseMoveEvent(self, event):
+        if self._drag_start_pos is None:
+            return
+        if (event.pos() - self._drag_start_pos).manhattanLength() < DRAG_THRESHOLD:
+            return
+        # Démarrer le drag
+        drag = QDrag(self)
+        mime = QMimeData()
+        # Le TimelineBar parent remplira les indices dans dragEnterEvent
+        timeline = self._get_timeline()
+        if timeline is None:
+            return
+        indices = sorted(timeline.selected_indices)
+        if self.index not in indices:
+            indices = [self.index]
+        mime.setData(
+            "application/x-obspilot-slides",
+            json.dumps(indices).encode(),
+        )
+        drag.setMimeData(mime)
+        # Miniature de drag
+        if self.pixmap() and not self.pixmap().isNull():
+            drag.setPixmap(self.pixmap().scaled(
+                60, 34, Qt.AspectRatioMode.KeepAspectRatio,
+            ))
+        drag.exec(Qt.DropAction.MoveAction)
+        self._drag_start_pos = None
+
+    def _get_timeline(self) -> TimelineBar | None:
+        """Remonte jusqu'au TimelineBar parent."""
+        widget = self.parent()
+        while widget is not None:
+            if isinstance(widget, TimelineBar):
+                return widget
+            widget = widget.parent()
+        return None
+
+    def set_highlight(self, color: str):
+        """Applique une bordure colorée."""
+        self._highlight = color
+        self._update_style()
+
+    def set_selected(self, selected: bool):
+        """Raccourci rétrocompatible — orange si sélectionné."""
+        self._highlight = "#f39c12" if selected else "#555"
+        self._update_style()
+
+    def _update_style(self):
+        self.setStyleSheet(
+            f"border: 2px solid {self._highlight}; background: #222;"
+        )
+
+
+class _DropIndicator(QWidget):
+    """Ligne verticale d'insertion visible pendant le drag."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedWidth(3)
+        self.setStyleSheet("background: #f39c12;")
+        self.hide()
+
+
+class TimelineBar(QScrollArea):
+    """Barre horizontale scrollable de miniatures de slides."""
+
+    slide_clicked = Signal(int)
+    selection_changed = Signal(list)
+    slides_reordered = Signal(list, int)   # (indices, target_pos)
+    slides_deleted = Signal(list)          # indices
+    slides_duplicated = Signal(list)       # indices
+    insert_requested = Signal(int)         # position
+
+    def __init__(self, slide_deck: SlideDeck, parent=None):
+        super().__init__(parent)
+        self._deck = slide_deck
+        self._thumbnails: list[ThumbnailLabel] = []
+        self._current = -1
+        self._selected_indices: set[int] = set()
+        self._anchor_index: int = 0
+
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFixedHeight(THUMB_HEIGHT + 30)
+        self.setStyleSheet(
+            "QScrollArea { background: #1a1a1a; border: none; }"
+        )
+
+        self._container = QWidget()
+        self._layout = QHBoxLayout(self._container)
+        self._layout.setContentsMargins(5, 5, 5, 5)
+        self._layout.setSpacing(5)
+        self.setWidget(self._container)
+
+        # Drop indicator
+        self._drop_indicator = _DropIndicator(self._container)
+        self._drop_target_pos = -1
+
+        # Accepter les drops seulement en mode exposé
+        self.setAcceptDrops(True)
+
+    @property
+    def selected_indices(self) -> set[int]:
+        return self._selected_indices
+
+    def load_slides(self):
+        """Charge les miniatures depuis le deck."""
+        # Nettoyer
+        for thumb in self._thumbnails:
+            thumb.deleteLater()
+        self._thumbnails.clear()
+        self._selected_indices.clear()
+
+        for slide in self._deck.slides:
+            thumb = ThumbnailLabel(slide.index, self._container)
+            pixmap = QPixmap(str(slide.path))
+            if not pixmap.isNull():
+                scaled = pixmap.scaled(
+                    THUMB_WIDTH, THUMB_HEIGHT,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                thumb.setPixmap(scaled)
+            else:
+                thumb.setText(f"#{slide.index + 1}")
+            thumb.clicked.connect(self._on_thumb_clicked)
+            self._layout.addWidget(thumb)
+            self._thumbnails.append(thumb)
+
+        self._layout.addStretch()
+
+    def set_current(self, index: int):
+        if 0 <= self._current < len(self._thumbnails):
+            if self._current not in self._selected_indices:
+                self._thumbnails[self._current].set_selected(False)
+        self._current = index
+        if 0 <= index < len(self._thumbnails):
+            self._thumbnails[index].set_selected(True)
+            self.ensureWidgetVisible(self._thumbnails[index])
+
+    # -- Multi-sélection ---------------------------------------------------
+
+    def _on_thumb_clicked(self, index: int, modifiers):
+        ctrl = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+        shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+
+        if shift and self._thumbnails:
+            # Range select depuis anchor
+            lo = min(self._anchor_index, index)
+            hi = max(self._anchor_index, index)
+            self._selected_indices = set(range(lo, hi + 1))
+        elif ctrl:
+            # Toggle
+            if index in self._selected_indices:
+                self._selected_indices.discard(index)
+            else:
+                self._selected_indices.add(index)
+            self._anchor_index = index
+        else:
+            # Sélection simple
+            self._selected_indices = {index}
+            self._anchor_index = index
+
+        self._refresh_highlights()
+        self.selection_changed.emit(sorted(self._selected_indices))
+        self.slide_clicked.emit(index)
+
+    def _refresh_highlights(self):
+        for i, thumb in enumerate(self._thumbnails):
+            if i in self._selected_indices:
+                thumb.set_highlight("#2196f3")  # bleu multi-sélection
+            elif i == self._current:
+                thumb.set_highlight("#f39c12")  # orange courant
+            else:
+                thumb.set_highlight("#555")
+
+    # -- Drag and drop -----------------------------------------------------
+
+    def dragEnterEvent(self, event):
+        if not self._deck.is_expose:
+            event.ignore()
+            return
+        if event.mimeData().hasFormat("application/x-obspilot-slides"):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if not event.mimeData().hasFormat("application/x-obspilot-slides"):
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        pos = self._container.mapFrom(self, event.position().toPoint())
+        target = self._find_drop_index(pos.x())
+        self._drop_target_pos = target
+        self._show_drop_indicator(target)
+
+    def dragLeaveEvent(self, event):
+        self._drop_indicator.hide()
+        self._drop_target_pos = -1
+
+    def dropEvent(self, event):
+        self._drop_indicator.hide()
+        if not event.mimeData().hasFormat("application/x-obspilot-slides"):
+            event.ignore()
+            return
+        data = event.mimeData().data("application/x-obspilot-slides")
+        indices = json.loads(bytes(data).decode())
+        target = self._drop_target_pos
+        if target >= 0 and indices:
+            self.slides_reordered.emit(indices, target)
+        self._drop_target_pos = -1
+
+    def _find_drop_index(self, x: int) -> int:
+        """Trouve l'index d'insertion basé sur la position x dans le container."""
+        for i, thumb in enumerate(self._thumbnails):
+            mid = thumb.x() + thumb.width() // 2
+            if x < mid:
+                return i
+        return len(self._thumbnails)
+
+    def _show_drop_indicator(self, index: int):
+        """Affiche la ligne d'insertion à l'index donné."""
+        if not self._thumbnails:
+            self._drop_indicator.hide()
+            return
+        if index < len(self._thumbnails):
+            x = self._thumbnails[index].x() - 4
+        else:
+            last = self._thumbnails[-1]
+            x = last.x() + last.width() + 1
+        self._drop_indicator.setFixedHeight(THUMB_HEIGHT)
+        self._drop_indicator.move(x, self._thumbnails[0].y())
+        self._drop_indicator.show()
+        self._drop_indicator.raise_()
+
+    # -- Menu contextuel ---------------------------------------------------
+
+    def contextMenuEvent(self, event):
+        if not self._deck.is_expose:
+            return
+        if not self._selected_indices:
+            return
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            "QMenu { background: #333; color: #ddd; }"
+            "QMenu::item:selected { background: #555; }"
+        )
+
+        indices = sorted(self._selected_indices)
+
+        dup_action = menu.addAction("Dupliquer")
+        del_action = menu.addAction("Supprimer")
+        menu.addSeparator()
+        insert_action = menu.addAction("Insérer une slide ici\u2026")
+
+        action = menu.exec(event.globalPos())
+        if action == dup_action:
+            self.slides_duplicated.emit(indices)
+        elif action == del_action:
+            self.slides_deleted.emit(indices)
+        elif action == insert_action:
+            # Insérer après le dernier sélectionné
+            self.insert_requested.emit(indices[-1] + 1)
+
+    # -- Raccourcis clavier ------------------------------------------------
+
+    def keyPressEvent(self, event):
+        if not self._deck.is_expose or not self._selected_indices:
+            super().keyPressEvent(event)
+            return
+
+        indices = sorted(self._selected_indices)
+        key = event.key()
+        modifiers = event.modifiers()
+
+        if key == Qt.Key.Key_Delete:
+            self.slides_deleted.emit(indices)
+            return
+        if (modifiers == Qt.KeyboardModifier.ControlModifier
+                and key == Qt.Key.Key_D):
+            self.slides_duplicated.emit(indices)
+            return
+        super().keyPressEvent(event)

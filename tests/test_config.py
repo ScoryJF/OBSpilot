@@ -9,6 +9,7 @@ def test_default_host():
     with mock.patch.dict(os.environ, {}, clear=True):
         # Recharger le module pour tester les valeurs par défaut
         import importlib
+
         import obspilot.config as config_mod
 
         importlib.reload(config_mod)
@@ -20,6 +21,7 @@ def test_default_port():
     """OBS_PORT a une valeur par défaut 4455."""
     with mock.patch.dict(os.environ, {}, clear=True):
         import importlib
+
         import obspilot.config as config_mod
 
         importlib.reload(config_mod)
@@ -31,6 +33,7 @@ def test_default_password():
     """OBS_PASSWORD a une valeur par défaut vide."""
     with mock.patch.dict(os.environ, {}, clear=True):
         import importlib
+
         import obspilot.config as config_mod
 
         importlib.reload(config_mod)
@@ -43,6 +46,7 @@ def test_env_override():
     env = {"OBS_HOST": "192.168.1.100", "OBS_PORT": "5555", "OBS_PASSWORD": "test123"}
     with mock.patch.dict(os.environ, env, clear=True):
         import importlib
+
         import obspilot.config as config_mod
 
         importlib.reload(config_mod)

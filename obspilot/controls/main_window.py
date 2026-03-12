@@ -1,0 +1,589 @@
+"""Fenêtre de contrôle principale — jamais capturée par OBS."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDockWidget,
+    QFileDialog,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from obspilot.controls.bookmarks_panel import BookmarksPanel
+from obspilot.controls.connection_dialog import ConnectionDialog
+from obspilot.controls.layout_selector import LayoutSelector
+from obspilot.controls.notes_panel import NotesPanel
+from obspilot.controls.recording_panel import RecordingPanel
+from obspilot.controls.timeline_bar import TimelineBar
+from obspilot.models.session import ContentSource, LayoutMode, Session
+from obspilot.models.slide_deck import SlideDeck
+from obspilot.obs_client import OBSClient
+
+if TYPE_CHECKING:
+    from obspilot.db.protocols import (
+        ExposeRepoProtocol,
+        FavoriteRepoProtocol,
+        ImageRepoProtocol,
+    )
+
+
+class ControlWindow(QMainWindow):
+    """Fenêtre de contrôle avec tous les panneaux de pilotage."""
+
+    def __init__(self, session: Session, obs_client: OBSClient, slide_deck: SlideDeck,
+                 presentation_window=None,
+                 image_repo: ImageRepoProtocol | None = None,
+                 expose_repo: ExposeRepoProtocol | None = None,
+                 favorite_repo: FavoriteRepoProtocol | None = None,
+                 library_dir: Path | None = None,
+                 parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.obs_client = obs_client
+        self.slide_deck = slide_deck
+        self.presentation_window = presentation_window
+        self._image_repo = image_repo
+        self._expose_repo = expose_repo
+        self._favorite_repo = favorite_repo
+        self._library_dir = library_dir
+
+        self.setWindowTitle("OBSpilot — Contrôle")
+        self.resize(900, 600)
+        self.setStyleSheet("""
+            QMainWindow { background: #2b2b2b; }
+            QLabel { color: #ddd; }
+            QDockWidget { color: #ddd; }
+            QDockWidget::title {
+                background: #333; padding: 4px; text-align: left;
+            }
+        """)
+
+        self._build_ui()
+        self._connect_signals()
+        self._install_key_filter()
+
+    def _build_ui(self):
+        # Widget central
+        central = QWidget()
+        self.setCentralWidget(central)
+        main_layout = QVBoxLayout(central)
+        main_layout.setSpacing(8)
+
+        # Barre de connexion
+        conn_bar = QHBoxLayout()
+        self._status_indicator = QLabel("●")
+        self._status_indicator.setStyleSheet("color: gray; font-size: 16px;")
+        self._status_label = QLabel("Déconnecté")
+        self._status_label.setStyleSheet("color: gray;")
+
+        self._connect_btn = QPushButton("Connexion OBS")
+        self._connect_btn.setStyleSheet(
+            "QPushButton { background: #2196f3; color: white; padding: 6px 12px; border: none; }"
+            "QPushButton:hover { background: #42a5f5; }"
+        )
+        self._connect_btn.clicked.connect(self._open_connection_dialog)
+
+        conn_bar.addWidget(self._status_indicator)
+        conn_bar.addWidget(self._status_label)
+        conn_bar.addStretch()
+        conn_bar.addWidget(self._connect_btn)
+        main_layout.addLayout(conn_bar)
+
+        # Sélecteur de layout
+        self._layout_selector = LayoutSelector(self.session)
+        main_layout.addWidget(self._layout_selector)
+
+        # Source de contenu : slides / navigateur
+        source_bar = QHBoxLayout()
+        self._slides_btn = QPushButton("Slides")
+        self._browser_btn = QPushButton("Navigateur")
+        self._open_folder_btn = QPushButton("📁 Ouvrir dossier")
+        self._camera_source_label = QLabel("Source caméra :")
+        self._camera_source_label.setStyleSheet("color: #aaa;")
+
+        for btn in (self._slides_btn, self._browser_btn):
+            btn.setCheckable(True)
+            btn.setStyleSheet("""
+                QPushButton {
+                    background: #3a3a3a; color: #ccc; border: none; padding: 6px 12px;
+                }
+                QPushButton:checked { background: #4caf50; color: white; }
+            """)
+
+        self._slides_btn.setChecked(True)
+        self._slides_btn.clicked.connect(lambda: self._set_content_source(ContentSource.SLIDES))
+        self._browser_btn.clicked.connect(lambda: self._set_content_source(ContentSource.BROWSER))
+        self._open_folder_btn.setStyleSheet(
+            "QPushButton { background: #555; color: white; padding: 6px 12px; border: none; }"
+        )
+        self._open_folder_btn.clicked.connect(self._open_slide_folder)
+
+        source_bar.addWidget(self._slides_btn)
+        source_bar.addWidget(self._browser_btn)
+        source_bar.addWidget(self._open_folder_btn)
+        source_bar.addStretch()
+        main_layout.addLayout(source_bar)
+
+        # Section Exposés
+        if self._expose_repo is not None:
+            expose_bar = QHBoxLayout()
+            expose_label = QLabel("Exposé :")
+            expose_label.setStyleSheet("color: #aaa;")
+            self._expose_combo = QComboBox()
+            self._expose_combo.setStyleSheet(
+                "QComboBox { background: #3a3a3a; color: #ddd; "
+                "padding: 4px; border: 1px solid #555; }"
+            )
+            self._expose_combo.setMinimumWidth(200)
+
+            new_expose_btn = QPushButton("Nouveau")
+            new_expose_btn.setStyleSheet(
+                "QPushButton { background: #4caf50; color: white; padding: 4px 8px; border: none; }"
+            )
+            new_expose_btn.clicked.connect(self._new_expose)
+
+            open_expose_btn = QPushButton("Ouvrir")
+            open_expose_btn.setStyleSheet(
+                "QPushButton { background: #2196f3; color: white; padding: 4px 8px; border: none; }"
+            )
+            open_expose_btn.clicked.connect(self._open_expose)
+
+            import_expose_btn = QPushButton("Importer dossier")
+            import_expose_btn.setStyleSheet(
+                "QPushButton { background: #ff9800; color: white; padding: 4px 8px; border: none; }"
+            )
+            import_expose_btn.clicked.connect(self._import_folder_as_expose)
+
+            add_slide_btn = QPushButton("+ Slide")
+            add_slide_btn.setStyleSheet(
+                "QPushButton { background: #9c27b0; color: white; "
+                "padding: 4px 8px; border: none; }"
+            )
+            add_slide_btn.clicked.connect(self._add_slide_to_expose)
+
+            expose_bar.addWidget(expose_label)
+            expose_bar.addWidget(self._expose_combo)
+            expose_bar.addWidget(new_expose_btn)
+            expose_bar.addWidget(open_expose_btn)
+            expose_bar.addWidget(import_expose_btn)
+            expose_bar.addWidget(add_slide_btn)
+            expose_bar.addStretch()
+            main_layout.addLayout(expose_bar)
+            self._refresh_expose_combo()
+
+        # Slide info
+        self._slide_info = QLabel("Aucune slide chargée")
+        self._slide_info.setStyleSheet("color: #aaa; font-size: 13px;")
+        main_layout.addWidget(self._slide_info)
+
+        # Navigation slides
+        nav_layout = QHBoxLayout()
+        self._prev_btn = QPushButton("← Précédent")
+        self._next_btn = QPushButton("Suivant →")
+        for btn in (self._prev_btn, self._next_btn):
+            btn.setStyleSheet(
+                "QPushButton { background: #444; color: white; padding: 8px 16px; border: none; }"
+                "QPushButton:hover { background: #555; }"
+            )
+        self._prev_btn.clicked.connect(self._prev_slide)
+        self._next_btn.clicked.connect(self._next_slide)
+        nav_layout.addWidget(self._prev_btn)
+        nav_layout.addStretch()
+        nav_layout.addWidget(self._next_btn)
+        main_layout.addLayout(nav_layout)
+
+        # Enregistrement
+        self._recording_panel = RecordingPanel(self.obs_client)
+        main_layout.addWidget(self._recording_panel)
+
+        # Plein écran toggle
+        fullscreen_bar = QHBoxLayout()
+        self._fullscreen_check = QCheckBox("Plein écran présentation (F11)")
+        self._fullscreen_check.setStyleSheet("color: #ccc;")
+        self._fullscreen_check.toggled.connect(self._toggle_fullscreen)
+        fullscreen_bar.addWidget(self._fullscreen_check)
+        fullscreen_bar.addStretch()
+        main_layout.addLayout(fullscreen_bar)
+
+        # Simulation viewport navigateur (Mobile / Tablette / PC)
+        viewport_bar = QHBoxLayout()
+        viewport_label = QLabel("Viewport web :")
+        viewport_label.setStyleSheet("color: #aaa;")
+        viewport_bar.addWidget(viewport_label)
+
+        preset_style = (
+            "QPushButton { background: #3a3a3a; color: #ccc; "
+            "border: none; padding: 6px 10px; }"
+            "QPushButton:checked { background: #2196f3; color: white; }"
+        )
+        self._viewport_presets: list[QPushButton] = []
+        presets = [
+            ("Mobile", 375),
+            ("Tablette", 768),
+            ("PC", 1920),
+        ]
+        for label, vw in presets:
+            btn = QPushButton(f"{label}\n{vw}px")
+            btn.setCheckable(True)
+            btn.setStyleSheet(preset_style)
+            btn.clicked.connect(lambda checked, bvw=vw, b=btn:
+                                self._apply_viewport_preset(bvw, b))
+            viewport_bar.addWidget(btn)
+            self._viewport_presets.append(btn)
+
+        viewport_bar.addStretch()
+        main_layout.addLayout(viewport_bar)
+
+        main_layout.addStretch()
+
+        # Docks
+        # Timeline
+        self._timeline = TimelineBar(self.slide_deck)
+        timeline_dock = QDockWidget("Timeline")
+        timeline_dock.setWidget(self._timeline)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, timeline_dock)
+
+        # Notes
+        self._notes_panel = NotesPanel(self.slide_deck)
+        notes_dock = QDockWidget("Notes")
+        notes_dock.setWidget(self._notes_panel)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, notes_dock)
+
+        # Favoris
+        self._bookmarks_panel = BookmarksPanel(favorite_repo=self._favorite_repo)
+        bookmarks_dock = QDockWidget("Favoris")
+        bookmarks_dock.setWidget(self._bookmarks_panel)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, bookmarks_dock)
+
+        # Status bar
+        self._statusbar = QStatusBar()
+        self._statusbar.setStyleSheet("color: #888;")
+        self.setStatusBar(self._statusbar)
+        self._statusbar.showMessage("OBSpilot v3.0.0 — Prêt")
+
+    def _connect_signals(self):
+        self.session.connection_changed.connect(self._on_connection_changed)
+        self.session.slide_changed.connect(self._on_slide_changed)
+        self.session.content_source_changed.connect(self._on_content_source_changed)
+        self.obs_client.connected.connect(lambda: self._set_connected(True))
+        self.obs_client.disconnected.connect(lambda: self._set_connected(False))
+        self.obs_client.error.connect(self._on_obs_error)
+        self._timeline.slide_clicked.connect(self._goto_slide)
+        self._bookmarks_panel.url_selected.connect(self._on_bookmark_selected)
+        # Signaux de mutation timeline
+        self._timeline.slides_reordered.connect(self._on_slides_reordered)
+        self._timeline.slides_deleted.connect(self._on_slides_deleted)
+        self._timeline.slides_duplicated.connect(self._on_slides_duplicated)
+        self._timeline.insert_requested.connect(self._on_insert_requested)
+
+    def _install_key_filter(self):
+        self.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QLineEdit, QTextEdit
+
+        if event.type() == QEvent.Type.KeyPress:
+            # Ne pas intercepter si le focus est dans un champ texte
+            focus = self.focusWidget()
+            if isinstance(focus, (QLineEdit, QTextEdit)):
+                return False
+
+            key = event.key()
+            if key in (Qt.Key.Key_Right, Qt.Key.Key_Space):
+                self._next_slide()
+                return True
+            if key == Qt.Key.Key_Left:
+                self._prev_slide()
+                return True
+            if key == Qt.Key.Key_R:
+                self._recording_panel.trigger_record()
+                return True
+            if key == Qt.Key.Key_P:
+                self._recording_panel.trigger_pause()
+                return True
+            if key == Qt.Key.Key_S:
+                self._recording_panel.trigger_stop()
+                return True
+            if key == Qt.Key.Key_F11:
+                self._toggle_fullscreen_key()
+                return True
+            if key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4):
+                mode = LayoutMode(key - Qt.Key.Key_0)
+                self.session.layout = mode
+                return True
+            modifiers = event.modifiers()
+            if modifiers == Qt.KeyboardModifier.ControlModifier:
+                if key == Qt.Key.Key_O:
+                    self._open_slide_folder()
+                    return True
+        return super().eventFilter(obj, event)
+
+    def _open_connection_dialog(self):
+        if self.session.connected:
+            self.obs_client.disconnect()
+            return
+        dialog = ConnectionDialog(self)
+        if dialog.exec():
+            self.obs_client.connect(dialog.host, dialog.port, dialog.password)
+
+    def _set_connected(self, connected: bool):
+        self.session.connected = connected
+
+    def _on_connection_changed(self, connected: bool):
+        if connected:
+            self._status_indicator.setStyleSheet("color: #4caf50; font-size: 16px;")
+            self._status_label.setText("Connecté")
+            self._status_label.setStyleSheet("color: #4caf50;")
+            self._connect_btn.setText("Déconnecter")
+            self._connect_btn.setStyleSheet(
+                "QPushButton { background: #f44336; color: white; padding: 6px 12px;"
+                " border: none; }"
+            )
+            self._statusbar.showMessage("Connecté à OBS")
+        else:
+            self._status_indicator.setStyleSheet("color: gray; font-size: 16px;")
+            self._status_label.setText("Déconnecté")
+            self._status_label.setStyleSheet("color: gray;")
+            self._connect_btn.setText("Connexion OBS")
+            self._connect_btn.setStyleSheet(
+                "QPushButton { background: #2196f3; color: white; padding: 6px 12px;"
+                " border: none; }"
+                "QPushButton:hover { background: #42a5f5; }"
+            )
+            self._statusbar.showMessage("Déconnecté d'OBS")
+
+    def _set_content_source(self, source: ContentSource):
+        self.session.content_source = source
+
+    def _on_content_source_changed(self, source: ContentSource):
+        self._slides_btn.setChecked(source == ContentSource.SLIDES)
+        self._browser_btn.setChecked(source == ContentSource.BROWSER)
+
+    def _open_slide_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Ouvrir dossier de slides")
+        if folder:
+            self.slide_deck.load_folder(Path(folder))
+            self._timeline.load_slides()
+            if len(self.slide_deck) > 0:
+                self._goto_slide(0)
+            self._statusbar.showMessage(f"Chargé {len(self.slide_deck)} slides")
+
+    def _goto_slide(self, index: int):
+        if 0 <= index < len(self.slide_deck):
+            self.session.current_slide = index
+
+    def _next_slide(self):
+        if len(self.slide_deck) > 0:
+            new_idx = min(self.session.current_slide + 1, len(self.slide_deck) - 1)
+            self._goto_slide(new_idx)
+
+    def _prev_slide(self):
+        if len(self.slide_deck) > 0:
+            new_idx = max(self.session.current_slide - 1, 0)
+            self._goto_slide(new_idx)
+
+    def _on_slide_changed(self, index: int):
+        self._slide_info.setText(f"Slide {index + 1} / {len(self.slide_deck)}")
+        self._timeline.set_current(index)
+        self._notes_panel.set_slide(index)
+        # Afficher la slide dans la fenêtre présentation
+        if self.presentation_window and self.presentation_window.slide_widget:
+            slide = self.slide_deck[index]
+            self.presentation_window.slide_widget.show_slide(slide)
+
+    def _toggle_fullscreen(self, checked: bool):
+        if self.presentation_window:
+            if checked:
+                self.presentation_window.showFullScreen()
+            else:
+                self.presentation_window.showNormal()
+
+    def _toggle_fullscreen_key(self):
+        self._fullscreen_check.setChecked(not self._fullscreen_check.isChecked())
+
+    def _on_obs_error(self, message: str):
+        self._statusbar.showMessage(f"Erreur OBS : {message}", 5000)
+
+    def _on_bookmark_selected(self, url: str):
+        self.session.content_source = ContentSource.BROWSER
+        if self.presentation_window and self.presentation_window.browser_widget:
+            self.presentation_window.browser_widget.navigate_to(url)
+
+    # -- Exposés ---------------------------------------------------------
+
+    def _refresh_expose_combo(self):
+        """Recharge la liste des exposés dans le combo."""
+        if self._expose_repo is None:
+            return
+        self._expose_combo.clear()
+        self._expose_combo.addItem("— Sélectionner —", "")
+        for exp in self._expose_repo.list_exposes():
+            self._expose_combo.addItem(exp.name, exp.id)
+
+    def _new_expose(self):
+        """Crée un nouvel exposé vide."""
+        if self._expose_repo is None:
+            return
+        name, ok = QInputDialog.getText(self, "Nouvel exposé", "Nom de l'exposé :")
+        if not ok or not name.strip():
+            return
+        self._expose_repo.create(name.strip())
+        self._refresh_expose_combo()
+        self._statusbar.showMessage(f"Exposé « {name.strip()} » créé")
+
+    def _open_expose(self):
+        """Ouvre l'exposé sélectionné dans le combo."""
+        if self._expose_repo is None or self._library_dir is None:
+            return
+        expose_id = self._expose_combo.currentData()
+        if not expose_id:
+            return
+        detail = self._expose_repo.get_detail(expose_id)
+        if detail is None:
+            return
+        self.slide_deck.load_expose(detail, self._library_dir, self._expose_repo,
+                                    self._image_repo)
+        self._timeline.load_slides()
+        if len(self.slide_deck) > 0:
+            self._goto_slide(0)
+        self._statusbar.showMessage(f"Exposé « {detail.name} » — {len(self.slide_deck)} slides")
+
+    def _add_slide_to_expose(self):
+        """Ajoute une image à l'exposé actuellement ouvert."""
+        if self._image_repo is None or self._expose_repo is None:
+            return
+        if not self.slide_deck.is_expose:
+            self._statusbar.showMessage("Ouvrez d'abord un exposé")
+            return
+
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Ajouter une slide",
+            filter="Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)",
+        )
+        if not file_path:
+            return
+
+        record = self._image_repo.import_image(Path(file_path))
+        position = len(self.slide_deck)
+        self._expose_repo.add_image(
+            self.slide_deck._expose_id, record.id, position
+        )
+
+        # Recharger l'exposé pour mettre à jour l'affichage
+        detail = self._expose_repo.get_detail(self.slide_deck._expose_id)
+        self.slide_deck.load_expose(detail, self._library_dir, self._expose_repo,
+                                    self._image_repo)
+        self._timeline.load_slides()
+        self._goto_slide(position)
+        self._statusbar.showMessage(
+            f"Slide « {record.original_name} » ajoutée (position {position + 1})"
+        )
+
+    def _import_folder_as_expose(self):
+        """Importe un dossier d'images comme nouvel exposé."""
+        if self._image_repo is None or self._expose_repo is None or self._library_dir is None:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Importer un dossier comme exposé")
+        if not folder:
+            return
+        name, ok = QInputDialog.getText(
+            self, "Nom de l'exposé", "Nom :", text=Path(folder).name
+        )
+        if not ok or not name.strip():
+            return
+
+        records = self._image_repo.import_folder(Path(folder))
+        if not records:
+            self._statusbar.showMessage("Aucune image trouvée dans le dossier")
+            return
+
+        image_ids = [r.id for r in records]
+        self._expose_repo.create_from_images(name.strip(), image_ids)
+        self._refresh_expose_combo()
+        self._statusbar.showMessage(
+            f"Exposé « {name.strip()} » créé avec {len(records)} images"
+        )
+
+    # -- Simulation viewport navigateur ------------------------------------
+
+    def _apply_viewport_preset(self, viewport_width: int,
+                               active_btn: QPushButton):
+        """Simule un viewport web via le zoom du navigateur.
+
+        Un 2e clic sur le même bouton désactive la simulation.
+        """
+        browser = (self.presentation_window.browser_widget
+                   if self.presentation_window else None)
+        if browser is None:
+            return
+
+        if active_btn.isChecked():
+            for btn in self._viewport_presets:
+                if btn is not active_btn:
+                    btn.setChecked(False)
+            browser.set_device_viewport(viewport_width)
+            self._statusbar.showMessage(
+                f"Viewport web simulé : {viewport_width}px")
+        else:
+            browser.set_device_viewport(None)
+            self._statusbar.showMessage("Viewport web : taille native")
+
+    # -- Handlers mutation slides ------------------------------------------
+
+    def _on_slides_reordered(self, indices: list[int], target_pos: int):
+        self.slide_deck.reorder(indices, target_pos)
+        self._reload_timeline()
+
+    def _on_slides_deleted(self, indices: list[int]):
+        self.slide_deck.delete_slides(indices)
+        self._reload_timeline()
+        # Ajuster l'index courant
+        if len(self.slide_deck) == 0:
+            self._slide_info.setText("Aucune slide chargée")
+        else:
+            new_idx = min(self.session.current_slide, len(self.slide_deck) - 1)
+            self._goto_slide(new_idx)
+
+    def _on_slides_duplicated(self, indices: list[int]):
+        self.slide_deck.duplicate_slides(indices)
+        self._reload_timeline()
+
+    def _on_insert_requested(self, position: int):
+        if self._image_repo is None or not self.slide_deck.is_expose:
+            return
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Insérer une slide",
+            filter="Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)",
+        )
+        if not file_path:
+            return
+        record = self._image_repo.import_image(Path(file_path))
+        self.slide_deck.insert_slide(record.id, position)
+        self._reload_timeline()
+        self._goto_slide(position)
+
+    def _reload_timeline(self):
+        """Recharge la timeline après une mutation du deck."""
+        self._timeline.load_slides()
+        if len(self.slide_deck) > 0:
+            idx = min(self.session.current_slide, len(self.slide_deck) - 1)
+            self._timeline.set_current(idx)
+
+    def closeEvent(self, event):
+        self._notes_panel.save_all()
+        if self.presentation_window:
+            self.presentation_window.close()
+        super().closeEvent(event)

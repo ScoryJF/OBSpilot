@@ -1,14 +1,12 @@
-"""Smoke tests pour obspilot.app."""
-
-import importlib
+"""Smoke tests pour obspilot v3."""
 
 
 def test_version():
-    """Le package expose une version."""
+    """Le package expose la version 3.0.0."""
     import obspilot
 
     assert hasattr(obspilot, "__version__")
-    assert obspilot.__version__ == "2.0.0"
+    assert obspilot.__version__ == "3.0.0"
 
 
 def test_main_function_exists():
@@ -18,20 +16,15 @@ def test_main_function_exists():
     assert callable(main)
 
 
-def test_windows_importable():
-    """Toutes les fenêtres sont importables depuis le package windows."""
-    from obspilot.windows import (
-        ConnectionWindow,
-        ScenesWindow,
-        SourcesWindow,
-        ActionsWindow,
-        CreateSceneWindow,
-        CreateSourceWindow,
-    )
+def test_modules_importable():
+    """Les modules principaux v3 sont importables."""
+    from obspilot.models.session import ContentSource, LayoutMode, Session
+    from obspilot.models.slide_deck import SlideDeck, SlideItem
+    from obspilot.obs_client import OBSClient
 
-    assert ConnectionWindow is not None
-    assert ScenesWindow is not None
-    assert SourcesWindow is not None
-    assert ActionsWindow is not None
-    assert CreateSceneWindow is not None
-    assert CreateSourceWindow is not None
+    assert OBSClient is not None
+    assert Session is not None
+    assert LayoutMode is not None
+    assert ContentSource is not None
+    assert SlideDeck is not None
+    assert SlideItem is not None
