@@ -1,284 +1,216 @@
-ROADMAP.md
-Objectif
+# ROADMAP.md
 
-Ce document décrit les étapes d’évolution prévues pour OBSpilot.
+## Objectif
+
+Ce document décrit les **évolutions prévues pour OBSpilot**.
 
 La roadmap doit rester :
 
-réaliste
-
-progressive
-
-alignée avec l’architecture actuelle
+- réaliste
+- progressive
+- cohérente avec l’architecture actuelle
+- orientée vers la stabilité
 
 Les évolutions doivent privilégier :
 
-stabilité
+- des **changements petits et testables**
+- une **amélioration progressive du copilote**
+- une **expérience utilisateur plus fluide**
 
-simplicité
+---
 
-robustesse
+# Version actuelle
 
-amélioration progressive de l’expérience utilisateur
+**OBSpilot v3**
 
-État actuel
+Fonctionnalités principales :
 
-La version actuelle dispose déjà de :
+- studio de présentation piloté par OBS
+- double fenêtre (contrôle + présentation)
+- copilote de session
+- timeline de slides
+- repères de présentation (cues)
+- notes de conduite
+- anticipation de slide suivante
+- persistance des cues
 
-contrôle OBS fonctionnel
+---
 
-fenêtre de présentation
+# Phase 1 — Consolidation (court terme)
 
-fenêtre de contrôle
+Objectif : **stabiliser les fonctionnalités existantes**.
 
-gestion des slides
+## Améliorations UI
 
-base de données locale
+- améliorer la lisibilité de la timeline
+- affiner les indicateurs visuels des cues
+- améliorer les tooltips du copilote
+- ajuster les couleurs et la hiérarchie visuelle
 
-aperçu caméra
+## Workflow utilisateur
 
-reconnexion OBS automatique
+- faciliter l’ajout de cues
+- simplifier certaines interactions dans la timeline
+- améliorer les menus contextuels
 
-synchronisation de l’enregistrement
+## Qualité du code
 
-diagnostics système
+- améliorer certains tests UI
+- renforcer la couverture des services
+- maintenir la simplicité de l’architecture
 
-recommandations utilisateur
+---
 
-détermination d’une action suivante
+# Phase 2 — Copilote amélioré
 
-Le projet dispose également d’une suite de tests importante (>230 tests).
+Objectif : rendre le copilote **plus pertinent et plus utile**.
 
-Phase 1 — Stabilisation de l’intégration OBS
+## Recommandations enrichies
 
-Statut : largement terminé
+Améliorer les règles de recommandation :
 
-Objectif : fiabiliser la communication avec OBS.
+- proposer des layouts adaptés
+- suggérer l’utilisation de la caméra
+- détecter certains workflows typiques
 
-Fonctionnalités :
+## Influence des cues
 
-client OBS robuste
+Les repères de présentation pourront :
 
-reconnexion automatique
+- influencer les recommandations
+- influencer l’action suivante
+- guider certaines transitions
 
-gestion correcte des erreurs
+Le système restera **non intrusif et explicable**.
 
-API publique claire
+## Contexte de présentation
 
-récupération d’inputs OBS
+Améliorer la compréhension du contexte :
 
-screenshots thread-safe
+- transitions entre slides
+- rythme de présentation
+- séquences logiques
 
-Résultat attendu :
+---
 
-interaction stable avec OBS
+# Phase 3 — Workflow de présentation
 
-absence de crash lors de pertes de connexion
+Objectif : transformer OBSpilot en **conducteur de présentation complet**.
 
-Phase 2 — Robustesse de l’interface
+## Timeline enrichie
 
-Statut : terminé
+Améliorations possibles :
 
-Objectif : rendre l’interface fiable et cohérente.
+- meilleure visualisation des cues
+- aperçu visuel des repères à venir
+- navigation facilitée dans la timeline
 
-Fonctionnalités :
+## Gestion avancée des cues
 
-CameraWidget corrigé
+Possibilités :
 
-gestion correcte du redimensionnement
+- édition plus rapide
+- duplication de cues
+- gestion plus fine des repères
 
-sélection de source caméra
+---
 
-persistance de la géométrie des fenêtres
+# Phase 4 — Mémoire de workflow
 
-persistance de préférences utilisateur
-
-Résultat :
-
-interface stable
-
-meilleure expérience utilisateur
-
-Phase 3 — Résumé de session
-
-Statut : terminé
-
-Objectif : comprendre l’état global de la session.
-
-Module :
-
-services/session_summary.py
-
-Responsabilités :
-
-construire un snapshot de l’état courant
-
-centraliser les informations utiles
+Objectif : introduire une **mémoire légère des habitudes utilisateur**.
 
 Exemples :
 
-connexion OBS
+- mémorisation de certains layouts préférés
+- suggestions basées sur les usages
+- recommandations adaptées aux présentations passées
 
-état enregistrement
+Cette mémoire doit rester :
 
-layout actif
+- locale
+- simple
+- explicable
 
-slides chargées
+---
 
-scène active
+# Phase 5 — Assistant de production
 
-Phase 4 — Diagnostics
+Objectif à plus long terme : faire évoluer OBSpilot vers un **assistant de production vidéo pour OBS**.
 
-Statut : terminé
+Possibilités :
 
-Objectif : détecter automatiquement des incohérences.
+- suggestions de mise en scène
+- assistance pour les transitions
+- aide à la préparation de présentation
+- accompagnement en live
 
-Module :
+Ces évolutions doivent rester :
 
-services/diagnostics.py
+- progressives
+- non intrusives
+- contrôlées par l’utilisateur
 
-Exemples de détection :
+---
 
-OBS non connecté
+# Principes de développement
 
-scène manquante
+Les évolutions doivent respecter plusieurs règles importantes.
 
-incohérence de slide
+## Évolutions progressives
 
-layout incompatible
+Éviter :
 
-Les diagnostics sont affichés dans la status bar.
+- les refactorings massifs
+- les réécritures complètes
+- les changements risqués
 
-Phase 5 — Recommandations
+Privilégier :
 
-Statut : terminé
+- petites améliorations
+- code lisible
+- architecture stable
 
-Objectif : proposer des conseils utiles.
+---
 
-Module :
+## Simplicité
 
-services/recommendations.py
+Le projet doit rester :
 
-Exemples :
+- compréhensible
+- maintenable
+- modulaire
 
-connecter OBS
+La complexité doit être introduite **seulement si elle apporte une réelle valeur**.
 
-charger des slides
+---
 
-changer de layout
-
-ajouter une caméra
-
-lancer l’enregistrement
-
-Les recommandations sont affichées dans le tooltip de la status bar.
-
-Phase 6 — Action suivante
-
-Statut : terminé
-
-Objectif : déterminer l’action la plus pertinente à effectuer.
-
-Module :
-
-services/next_action.py
-
-Priorité :
-
-erreurs
-
-warnings
-
-recommandations
-
-Cette action est affichée en tête du tooltip.
-
-Phase 7 — Amélioration du copilote
-
-Statut : en cours
-
-Objectif : rendre l’assistant plus utile sans complexité excessive.
-
-Évolutions possibles :
-
-recommandations plus contextuelles
-
-suggestions de workflow
-
-suggestions de layout selon contenu
-
-amélioration de la lisibilité des conseils
-
-Principe :
-
-le copilote doit rester simple et explicable.
-
-Phase 8 — Mémoire de workflow
-
-Statut : à venir
-
-Objectif : mémoriser certains comportements utilisateur.
-
-Exemples :
-
-layouts utilisés fréquemment
-
-caméras utilisées
-
-transitions entre slides
-
-Applications possibles :
-
-recommandations personnalisées
-
-automatisation légère
-
-Cette mémoire doit rester locale et simple.
-
-Phase 9 — Actions assistées
-
-Statut : futur
-
-Objectif : permettre à l’utilisateur d’exécuter directement certaines actions suggérées.
-
-Exemples :
-
-bouton “Connecter OBS”
-
-bouton “Lancer l’enregistrement”
-
-bouton “Changer de layout”
-
-Le système doit rester non intrusif.
-
-Vision long terme
-
-OBSpilot vise à devenir un copilote de production vidéo pour OBS.
-
-Ce copilote doit être :
-
-fiable
-
-explicable
-
-discret
-
-utile
-
-Il ne doit pas remplacer l’utilisateur, mais l’aider à piloter sa production.
-
-Principe de développement
-
-Les évolutions doivent :
-
-rester petites
-
-être testées
-
-respecter l’architecture existante
-
-éviter les refactorings massifs
+## Robustesse
 
 La priorité reste :
 
-stabilité avant nouvelles fonctionnalités.
+1. stabilité
+2. clarté du code
+3. fiabilité en utilisation réelle
+
+Les nouvelles fonctionnalités ne doivent **jamais fragiliser l’existant**.
+
+---
+
+# Vision globale
+
+À terme, OBSpilot doit devenir :
+
+**un copilote intelligent pour la production vidéo avec OBS**
+
+capable d’aider à :
+
+- piloter une présentation
+- structurer un workflow
+- anticiper les transitions
+- assister l’utilisateur en direct
+
+tout en restant :
+
+- simple
+- explicable
+- fiable

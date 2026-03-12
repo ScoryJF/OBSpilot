@@ -1,91 +1,82 @@
 SERVICES.md
 Objectif
 
-Ce document décrit les services métier d’OBSpilot.
+Ce document décrit la couche de services métier utilisée par OBSpilot.
 
-Les services constituent la logique du copilote de présentation.
+Le dossier services/ regroupe la logique métier du copilote de session.
 
-Ils permettent de :
+Ces modules permettent d’analyser l’état de la session et d’assister l’utilisateur pendant une présentation.
 
-analyser l’état de la session
-
-détecter des incohérences
-
-proposer des recommandations
-
-déterminer l’action la plus pertinente
-
-comprendre le moment de la présentation
-
-Les services sont conçus pour être :
+Les services doivent rester :
 
 simples
+
+explicables
 
 testables
 
 indépendants de l’interface graphique
 
-Ils ne doivent jamais dépendre directement de l’UI.
+Rôle de la couche services
 
-Organisation
+La couche services/ transforme l’état brut de l’application en informations utiles pour l’utilisateur.
 
-Les services sont situés dans :
+Elle permet notamment :
 
-obspilot/services/
+de résumer l’état de la session
 
-Structure actuelle :
+de détecter des incohérences
 
-services/
-│
-├── session_summary.py
-├── diagnostics.py
-├── recommendations.py
-├── next_action.py
-└── presentation_mode.py
+de proposer des recommandations
 
-Chaque module a une responsabilité spécifique.
+de déterminer l’action suivante
 
-Principe général
+de comprendre le mode de présentation
 
-Les services fonctionnent sous forme de pipeline d’analyse.
+de gérer les repères de présentation (cues)
+
+Cette couche ne doit pas dépendre de l’UI.
+
+Elle ne doit pas contenir :
+
+de widgets Qt
+
+de logique graphique
+
+de code spécifique à la fenêtre de contrôle
+
+Architecture générale
+
+Le copilote repose sur un pipeline simple.
 
 Session
-   │
-   ▼
+   ↓
 SessionSummary
-   │
-   ▼
-Diagnostics
-   │
-   ▼
-Recommendations
-   │
-   ▼
-NextAction
-   │
-   ▼
+   ↓
 PresentationMode
-   │
-   ▼
-Interface utilisateur
+   ↓
+Cues
+   ↓
+NextAction
+   ↓
+Diagnostics
+   ↓
+Recommendations
 
-Chaque étape transforme ou enrichit la compréhension de la session.
+Chaque module est responsable d’une étape précise.
 
-Session Summary
+session_summary.py
+Rôle
 
-Module :
+Construire un résumé simple de l’état courant de la session.
 
-services/session_summary.py
+Ce résumé est utilisé par tous les autres services.
 
-Responsabilité :
+Données incluses
 
-Construire un résumé structuré de l’état actuel de la session.
+Le SessionSummary contient notamment :
 
-Ce résumé sert de base aux autres services.
-
-Informations incluses :
-
-connexion OBS
+état de connexion OBS
 
 scène active
 
@@ -95,107 +86,105 @@ layout actif
 
 nombre de slides
 
-index de slide courant
+index de la slide courante
 
-Le résumé est représenté par une dataclass immuable.
+Principe
 
-Exemple simplifié :
+Ce module ne prend aucune décision.
 
-SessionSummary(
-    obs_connected=True,
-    recording_active=False,
-    layout="CONTENT_FULL",
-    slide_index=0,
-    slide_count=12,
-)
+Il sert uniquement à produire un snapshot cohérent de l’état système.
 
-Ce résumé est sans effet de bord.
+presentation_mode.py
+Rôle
 
-Diagnostics
+Déterminer le mode actuel de la présentation.
 
-Module :
+Les modes permettent de simplifier l’interprétation de l’état global.
 
-services/diagnostics.py
+Modes disponibles
 
-Responsabilité :
+IDLE — aucune slide chargée
 
-Détecter des incohérences ou situations problématiques.
+PREPARING — slides chargées mais pas d’enregistrement
 
-Chaque diagnostic est produit par une règle indépendante.
+LIVE — enregistrement actif
 
-Principe :
+PAUSED — enregistrement en pause
 
-SessionSummary → DiagnosticWarning | None
+REVIEW — enregistrement terminé
 
-Exemples de diagnostics :
+Utilisation
 
-OBS non connecté
+Le mode est affiché dans le tooltip du copilote.
 
-aucune scène active
+diagnostics.py
+Rôle
+
+Détecter des incohérences dans l’état de la session.
+
+Les diagnostics représentent des problèmes techniques ou logiques.
+
+Exemples de diagnostics
+
+OBS déconnecté
+
+scène manquante
 
 index de slide invalide
 
 layout incompatible avec l’état OBS
 
-Structure :
+Structure
 
-DiagnosticWarning(
-    rule_id="obs_disconnected",
-    severity="ERROR",
-    message="OBS n'est pas connecté"
-)
+Chaque diagnostic contient :
+
+un identifiant
+
+un niveau de sévérité
+
+un message explicatif
 
 Les diagnostics sont affichés dans la status bar.
 
-Recommendations
-
-Module :
-
-services/recommendations.py
-
-Responsabilité :
+recommendations.py
+Rôle
 
 Proposer des actions utiles à l’utilisateur.
 
-Chaque recommandation est générée par une règle.
+Contrairement aux diagnostics, les recommandations ne signalent pas des erreurs.
 
-Principe :
+Elles suggèrent simplement des améliorations du workflow.
 
-SessionSummary → Recommendation | None
-
-Exemples :
+Exemples
 
 connecter OBS
 
 charger des slides
 
-changer de layout
+passer en layout contenu
 
-ajouter la caméra
+activer la caméra
 
 lancer l’enregistrement
 
-Structure :
+Les recommandations apparaissent dans le tooltip du copilote.
 
-Recommendation(
-    rule_id="start_recording",
-    message="Lancer l'enregistrement",
-    reason="Slides chargées et OBS connecté"
-)
+next_action.py
+Rôle
 
-Les recommandations sont affichées dans le tooltip de la status bar.
+Déterminer l’action prioritaire à effectuer.
 
-Next Action
+Cette action est calculée à partir :
 
-Module :
+des diagnostics
 
-services/next_action.py
+des recommandations
 
-Responsabilité :
+de l’état courant
 
-Déterminer l’action la plus pertinente à effectuer.
+Priorité
 
-Priorité :
+Les actions sont choisies selon l’ordre suivant :
 
 erreur bloquante
 
@@ -203,146 +192,147 @@ alerte importante
 
 recommandation utile
 
-Structure :
+Utilisation
 
-NextAction(
-    source_id="start_recording",
-    kind="recommendation",
-    message="Lancer l'enregistrement"
-)
+L’action suivante est :
 
-Cette action peut être :
+affichée dans le tooltip
 
-affichée dans l’interface
+associée à un bouton d’action contextuel
 
-exécutée via un bouton contextuel
+cues.py
+Rôle
 
-Presentation Mode
+Gérer les repères de présentation.
 
-Module :
+Les cues servent de conducteur de présentation.
 
-services/presentation_mode.py
+Ils permettent de marquer certains moments importants dans les slides.
 
-Responsabilité :
+Types de cues
 
-Déterminer le mode courant de la présentation.
+Exemples :
 
-Modes possibles :
+changement de layout
 
-IDLE
-PREPARING
-LIVE
-PAUSED
-REVIEW
+activation caméra
 
-Signification :
+pause
 
-Mode	Description
-IDLE	aucune slide chargée
-PREPARING	slides chargées, pas d’enregistrement
-LIVE	enregistrement actif
-PAUSED	enregistrement en pause
-REVIEW	enregistrement terminé
+repère libre
 
-Deux fonctions existent :
+Structure
 
-determine_mode()
+Les cues sont stockés dans un CueSheet.
 
-Détermine le mode à partir de l’état courant uniquement.
+Chaque cue contient :
 
-determine_mode_with_history()
+le type de repère
 
-Détermine le mode en prenant en compte la transition précédente.
+l’index de slide
 
-Cela permet de détecter :
+un label optionnel
 
-LIVE → REVIEW
-Intégration dans l’interface
+Fonctionnalités
 
-Les services sont utilisés dans :
+Le module fournit notamment :
 
-controls/main_window.py
+formatage des repères
 
-Le flux est :
+génération des notes de conduite
 
-Session
-   ↓
-build_session_summary()
-   ↓
-run_diagnostics()
-   ↓
-get_recommendations()
-   ↓
-determine_next_action()
-   ↓
-determine_presentation_mode()
+anticipation des repères de la slide suivante
 
-Les résultats sont affichés dans :
+Notes de conduite
 
-la status bar
+Les notes de conduite sont générées à partir des cues.
 
-le tooltip
+Elles permettent d’afficher :
 
-Certaines actions peuvent être exécutées directement via un bouton.
+les repères de la slide courante
 
-Principes de conception
+les repères de la slide suivante
+
+Ces informations sont affichées dans le tooltip du copilote.
+
+Persistance des cues
+
+Les cues sont persistés dans la base SQLite.
+
+La persistance est assurée par :
+
+CueRepository
+
+Les cues sont :
+
+chargés lors de l’ouverture d’un exposé
+
+sauvegardés lors du changement d’exposé
+
+sauvegardés à la fermeture de l’application
+
+Règles importantes
 
 Les services doivent respecter plusieurs règles.
 
-Fonctions pures
-
-Les services ne doivent pas modifier l’état de l’application.
-
-Ils doivent fonctionner comme :
-
-entrée → analyse → sortie
 Pas de dépendance UI
 
-Les services ne doivent pas :
+Les services ne doivent jamais :
 
-importer PySide6
+importer Qt
 
 manipuler des widgets
 
-dépendre de l’interface
+dépendre de l’interface graphique
 
-Testabilité
+Fonctions pures
 
-Chaque règle doit être :
+Autant que possible, les services doivent :
 
-testable indépendamment
+être déterministes
 
-simple
+être testables facilement
+
+ne pas modifier l’état global
+
+Simplicité
+
+La logique doit rester :
+
+lisible
 
 explicable
 
-Le projet dispose d’une suite de tests importante couvrant ces modules.
+prévisible
 
-Extension du système
+Le copilote doit toujours rester compréhensible pour l’utilisateur.
 
-Ajouter une nouvelle règle doit être simple.
+Tests
 
-Exemple pour les diagnostics :
+Chaque service doit être couvert par des tests unitaires.
 
-def check_xxx(summary) -> DiagnosticWarning | None
+Les tests doivent vérifier :
 
-Puis l’ajouter dans :
+le comportement normal
 
-DEFAULT_RULES
+les cas limites
 
-Même principe pour :
+l’absence d’effets de bord
 
-recommandations
+Les services constituent une grande partie de la couverture de tests du projet.
 
-actions
+Résumé
 
-modes
+La couche services/ constitue le cerveau du copilote OBSpilot.
 
-Rôle dans l’architecture
+Elle permet de transformer l’état technique de la session en informations utiles pour l’utilisateur.
 
-Les services constituent le cerveau du copilote OBSpilot.
+Elle doit rester :
 
-Ils permettent de transformer l’application :
+simple
 
-d’un simple outil de contrôle OBS
-en assistant intelligent de production vidéo.
+robuste
+
+indépendante de l’interface
+
+facilement testable.
