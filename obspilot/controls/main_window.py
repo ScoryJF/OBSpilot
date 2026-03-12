@@ -78,6 +78,7 @@ class ControlWindow(QMainWindow):
         self._install_key_filter()
         self._refresh_diagnostics()
         self._restore_geometry()
+        self._restore_preferences()
 
     def _build_ui(self):
         # Widget central
@@ -412,10 +413,14 @@ class ControlWindow(QMainWindow):
         self._slides_btn.setChecked(source == ContentSource.SLIDES)
         self._browser_btn.setChecked(source == ContentSource.BROWSER)
 
-    def _open_slide_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "Ouvrir dossier de slides")
+    def _open_slide_folder(self, folder: str | None = None):
+        if folder is None:
+            folder = QFileDialog.getExistingDirectory(self, "Ouvrir dossier de slides")
         if folder:
-            self.slide_deck.load_folder(Path(folder))
+            path = Path(folder)
+            if not path.is_dir():
+                return
+            self.slide_deck.load_folder(path)
             self._timeline.load_slides()
             if len(self.slide_deck) > 0:
                 self._goto_slide(0)
@@ -467,6 +472,11 @@ class ControlWindow(QMainWindow):
     def _refresh_camera_sources(self):
         """Recharge la liste des sources disponibles depuis OBS."""
         current = self._camera_combo.currentData()
+        # Fallback : source mémorisée si aucune sélection active
+        if not current:
+            settings = QSettings("OBSpilot", "OBSpilot")
+            current = settings.value("prefs/camera_source", "")
+
         self._camera_combo.blockSignals(True)
         self._camera_combo.clear()
         self._camera_combo.addItem("— Aucune —", "")
@@ -713,8 +723,37 @@ class ControlWindow(QMainWindow):
         settings.setValue("control/geometry", self.saveGeometry())
         settings.setValue("control/windowState", self.saveState())
 
+    # -- Persistance préférences utilisateur ---------------------------------
+
+    def _save_preferences(self):
+        settings = QSettings("OBSpilot", "OBSpilot")
+        # Layout
+        settings.setValue("prefs/layout", self.session.layout.name)
+        # Source caméra
+        camera = self._camera_combo.currentData() or ""
+        settings.setValue("prefs/camera_source", camera)
+        # Dernier dossier de slides
+        if self.slide_deck.folder is not None:
+            settings.setValue("prefs/last_slide_folder", str(self.slide_deck.folder))
+
+    def _restore_preferences(self):
+        settings = QSettings("OBSpilot", "OBSpilot")
+        # Layout
+        layout_name = settings.value("prefs/layout", "")
+        if layout_name:
+            try:
+                self.session.layout = LayoutMode[layout_name]
+            except KeyError:
+                pass
+        # Dernier dossier (seulement si aucun contenu déjà chargé)
+        if len(self.slide_deck) == 0:
+            folder = settings.value("prefs/last_slide_folder", "")
+            if folder and Path(folder).is_dir():
+                self._open_slide_folder(folder)
+
     def closeEvent(self, event):
         self._save_geometry()
+        self._save_preferences()
         self._notes_panel.save_all()
         if self.presentation_window:
             self.presentation_window.close()
