@@ -39,6 +39,8 @@ proposer des recommandations
 
 suggérer l’action suivante la plus pertinente
 
+déterminer le mode de présentation courant
+
 Fonctionnalités actuellement stables
 
 Les fonctionnalités suivantes sont considérées comme fonctionnelles et relativement stables.
@@ -61,7 +63,7 @@ La fenêtre de présentation permet :
 
 affichage de slides
 
-affichage navigateur web
+affichage d’un navigateur web intégré
 
 affichage caméra
 
@@ -125,9 +127,9 @@ favoris
 
 La persistance est organisée via un pattern repository.
 
-Synchronisation enregistrement
+Synchronisation de l’enregistrement
 
-Le panneau d’enregistrement est synchronisé avec l’état réel OBS :
+Le panneau d’enregistrement est synchronisé avec l’état réel d’OBS :
 
 détection d’un enregistrement déjà actif
 
@@ -137,7 +139,9 @@ correction de dérive du chronomètre local
 
 Copilote de session
 
-Le projet dispose maintenant d’une logique d’assistance progressive.
+Le projet dispose désormais d’une logique d’assistance progressive.
+
+Cette logique repose sur plusieurs modules métier dans services/.
 
 Résumé de session
 
@@ -157,7 +161,7 @@ index courant
 
 Diagnostics
 
-Le module diagnostics détecte des incohérences :
+Le module diagnostics détecte certaines incohérences :
 
 OBS déconnecté
 
@@ -171,7 +175,7 @@ Les diagnostics sont affichés dans la status bar.
 
 Recommandations
 
-Le module recommendations propose des conseils :
+Le module recommendations propose des conseils contextuels :
 
 connecter OBS
 
@@ -195,7 +199,23 @@ alerte importante
 
 recommandation utile
 
-Cette action est affichée dans le tooltip de la status bar.
+Cette action est affichée dans le tooltip de la status bar et peut être exécutée via un bouton d’action contextuel.
+
+Mode de présentation
+
+Le module presentation_mode détermine le mode courant de la session :
+
+IDLE — aucune slide chargée
+
+PREPARING — slides chargées, pas d’enregistrement
+
+LIVE — enregistrement actif
+
+PAUSED — enregistrement en pause
+
+REVIEW — fin d’enregistrement avec slides présentes
+
+Le mode est affiché dans le tooltip de la status bar.
 
 Robustesse du système
 
@@ -211,13 +231,13 @@ gestion de perte de connexion
 
 reconnexion automatique
 
-journalisation (logging)
+journalisation via logging
 
 CameraWidget
 
 appels OBS sécurisés
 
-worker thread propre
+worker thread dédié
 
 redimensionnement correct
 
@@ -259,11 +279,11 @@ Certaines fonctionnalités nécessitent :
 
 OBS actif
 
-WebSocket configuré correctement
+WebSocket correctement configuré
 
 Priorités techniques actuelles
 
-Les prochaines évolutions doivent rester petites et progressives.
+Les évolutions doivent rester petites et progressives.
 
 Priorités recommandées :
 
@@ -307,7 +327,7 @@ Le projet repose sur plusieurs composants principaux :
 
 Session — état global partagé
 
-OBSClient — interface OBS WebSocket
+OBSClient — interface WebSocket OBS
 
 controls/ — interface de pilotage
 
@@ -331,11 +351,11 @@ les repositories
 
 le client OBS
 
-les widgets critiques
+certains widgets critiques
 
 les services métier
 
-Le projet compte actuellement plus de 230 tests automatisés.
+Le projet compte actuellement plus de 260 tests automatisés.
 
 Les tests doivent rester :
 

@@ -1,0 +1,187 @@
+"""Tests pour obspilot.services.cues."""
+
+from obspilot.services.cues import (
+    CueSheet,
+    CueType,
+    SlideCue,
+    cue_color,
+    cue_icon,
+    format_cue,
+)
+
+
+# --- Tests SlideCue --------------------------------------------------------
+
+class TestSlideCue:
+
+    def test_frozen(self):
+        cue = SlideCue(CueType.MARKER, "test")
+        try:
+            cue.label = "x"
+            assert False, "Should have raised"
+        except AttributeError:
+            pass
+
+    def test_defaults(self):
+        cue = SlideCue(CueType.PAUSE)
+        assert cue.label == ""
+        assert cue.cue_type == CueType.PAUSE
+
+    def test_equality(self):
+        a = SlideCue(CueType.MARKER, "intro")
+        b = SlideCue(CueType.MARKER, "intro")
+        assert a == b
+
+    def test_inequality(self):
+        a = SlideCue(CueType.MARKER, "intro")
+        b = SlideCue(CueType.PAUSE, "intro")
+        assert a != b
+
+
+# --- Tests cue_color / cue_icon / format_cue ------------------------------
+
+class TestCueDisplay:
+
+    def test_color_all_types(self):
+        for ct in CueType:
+            color = cue_color(SlideCue(ct))
+            assert color.startswith("#")
+
+    def test_icon_all_types(self):
+        for ct in CueType:
+            icon = cue_icon(SlideCue(ct))
+            assert len(icon) > 0
+
+    def test_format_with_label(self):
+        cue = SlideCue(CueType.PAUSE, "Questions du public")
+        text = format_cue(cue)
+        assert "Questions du public" in text
+
+    def test_format_without_label(self):
+        cue = SlideCue(CueType.MARKER)
+        text = format_cue(cue)
+        assert "marker" in text
+
+
+# --- Tests CueSheet -------------------------------------------------------
+
+class TestCueSheet:
+
+    def test_empty(self):
+        sheet = CueSheet()
+        assert len(sheet) == 0
+        assert sheet.get(0) == []
+        assert not sheet.has_cue(0)
+        assert sheet.all_indices() == set()
+
+    def test_add_and_get(self):
+        sheet = CueSheet()
+        cue = SlideCue(CueType.MARKER, "intro")
+        sheet.add(0, cue)
+        assert sheet.has_cue(0)
+        assert len(sheet) == 1
+        assert sheet.get(0) == [cue]
+
+    def test_multiple_cues_per_slide(self):
+        sheet = CueSheet()
+        c1 = SlideCue(CueType.MARKER, "début")
+        c2 = SlideCue(CueType.CAMERA_TOGGLE, "caméra on")
+        sheet.add(0, c1)
+        sheet.add(0, c2)
+        assert len(sheet) == 2
+        assert len(sheet.get(0)) == 2
+
+    def test_multiple_slides(self):
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER))
+        sheet.add(3, SlideCue(CueType.PAUSE))
+        sheet.add(5, SlideCue(CueType.LAYOUT_CHANGE))
+        assert sheet.all_indices() == {0, 3, 5}
+        assert len(sheet) == 3
+
+    def test_remove(self):
+        sheet = CueSheet()
+        cue = SlideCue(CueType.MARKER, "test")
+        sheet.add(0, cue)
+        assert sheet.remove(0, cue) is True
+        assert not sheet.has_cue(0)
+        assert len(sheet) == 0
+
+    def test_remove_not_found(self):
+        sheet = CueSheet()
+        cue = SlideCue(CueType.MARKER)
+        assert sheet.remove(0, cue) is False
+
+    def test_remove_wrong_slide(self):
+        sheet = CueSheet()
+        cue = SlideCue(CueType.MARKER)
+        sheet.add(0, cue)
+        assert sheet.remove(1, cue) is False
+
+    def test_remove_keeps_others(self):
+        sheet = CueSheet()
+        c1 = SlideCue(CueType.MARKER, "a")
+        c2 = SlideCue(CueType.PAUSE, "b")
+        sheet.add(0, c1)
+        sheet.add(0, c2)
+        sheet.remove(0, c1)
+        assert sheet.get(0) == [c2]
+
+    def test_clear_slide(self):
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER))
+        sheet.add(0, SlideCue(CueType.PAUSE))
+        sheet.add(1, SlideCue(CueType.MARKER))
+        sheet.clear_slide(0)
+        assert not sheet.has_cue(0)
+        assert sheet.has_cue(1)
+
+    def test_clear_all(self):
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER))
+        sheet.add(1, SlideCue(CueType.PAUSE))
+        sheet.clear_all()
+        assert len(sheet) == 0
+
+    def test_get_returns_copy(self):
+        sheet = CueSheet()
+        cue = SlideCue(CueType.MARKER)
+        sheet.add(0, cue)
+        result = sheet.get(0)
+        result.clear()
+        assert sheet.has_cue(0)  # original inchangé
+
+
+# --- Tests sérialisation --------------------------------------------------
+
+class TestCueSheetSerialization:
+
+    def test_to_dict_empty(self):
+        assert CueSheet().to_dict() == {}
+
+    def test_roundtrip(self):
+        sheet = CueSheet()
+        sheet.add(0, SlideCue(CueType.MARKER, "intro"))
+        sheet.add(0, SlideCue(CueType.CAMERA_TOGGLE, "caméra"))
+        sheet.add(3, SlideCue(CueType.PAUSE, "questions"))
+
+        data = sheet.to_dict()
+        restored = CueSheet.from_dict(data)
+
+        assert len(restored) == 3
+        assert restored.all_indices() == {0, 3}
+        assert restored.get(0)[0].label == "intro"
+        assert restored.get(3)[0].cue_type == CueType.PAUSE
+
+    def test_from_dict_missing_label(self):
+        data = {"0": [{"type": "marker"}]}
+        sheet = CueSheet.from_dict(data)
+        assert sheet.get(0)[0].label == ""
+
+    def test_to_dict_structure(self):
+        sheet = CueSheet()
+        sheet.add(2, SlideCue(CueType.LAYOUT_CHANGE, "split"))
+        data = sheet.to_dict()
+        assert "2" in data
+        assert data["2"][0]["type"] == "layout"
+        assert data["2"][0]["label"] == "split"

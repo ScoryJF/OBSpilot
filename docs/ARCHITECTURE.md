@@ -1,629 +1,375 @@
-# ARCHITECTURE.md
+ARCHITECTURE.md
+Objectif
 
-## Objectif
+Ce document décrit l’architecture actuelle de OBSpilot.
 
-Ce document décrit l’architecture actuelle de **OBSpilot**.
+Il sert à :
 
-Il sert à guider les évolutions du projet sans casser la base existante.
+comprendre l’organisation du projet
+
+guider les évolutions futures
+
+éviter les refactorings destructifs
 
 L’architecture doit rester :
 
-- simple
-- lisible
-- modulaire
-- testable
-- évolutive
+simple
 
-Le projet ne doit pas être refondu massivement sans raison claire.
+lisible
 
----
+modulaire
 
-# Vue d’ensemble
+testable
 
-OBSpilot est une application Python de pilotage de production vidéo avec **OBS Studio**.
+évolutive
 
-L’application permet de :
+Les changements doivent rester progressifs et prudents.
 
-- piloter OBS
-- gérer des présentations
-- afficher une fenêtre de présentation capturée par OBS
-- organiser slides, caméra et contenu web
-- structurer les workflows de production vidéo
+Vue d’ensemble
 
-Le projet est conçu pour évoluer progressivement vers un **assistant intelligent de production vidéo**.
+OBSpilot est une application Python permettant de piloter une présentation vidéo via OBS Studio.
 
----
+Le système repose sur deux fenêtres principales :
 
-# Organisation du projet
+Fenêtre de présentation
 
-Le projet est organisé autour de plusieurs zones principales :
+capturée par OBS
+
+affiche le contenu vidéo
+
+gère les layouts visuels
+
+Fenêtre de contrôle
+
+pilotage de la session
+
+navigation slides
+
+enregistrement
+
+diagnostics et recommandations
+
+L’application est développée avec PySide6 et communique avec OBS via WebSocket.
+
+Structure du projet
 OBSpilot/
-├── obspilot/ # Code principal
-├── tests/ # Tests unitaires
-├── docs/ # Documentation projet et IA
-├── scripts/ # Scripts utilitaires
-└── archives/ # Anciennes versions du projet
+│
+├── obspilot/
+│   │
+│   ├── app.py
+│   ├── config.py
+│   ├── obs_client.py
+│   ├── source_types.py
+│   │
+│   ├── models/
+│   │   ├── session.py
+│   │   └── slide_deck.py
+│   │
+│   ├── presentation/
+│   │   ├── window.py
+│   │   ├── slide_widget.py
+│   │   ├── camera_widget.py
+│   │   ├── browser_widget.py
+│   │   └── layout_manager.py
+│   │
+│   ├── controls/
+│   │   ├── main_window.py
+│   │   ├── recording_panel.py
+│   │   ├── timeline_bar.py
+│   │   ├── notes_panel.py
+│   │   ├── bookmarks_panel.py
+│   │   ├── connection_dialog.py
+│   │   └── layout_selector.py
+│   │
+│   ├── db/
+│   │   ├── connection.py
+│   │   ├── schema.py
+│   │   ├── protocols.py
+│   │   ├── repo_images.py
+│   │   ├── repo_exposes.py
+│   │   ├── repo_favorites.py
+│   │   └── crypto.py
+│   │
+│   └── services/
+│       ├── session_summary.py
+│       ├── diagnostics.py
+│       ├── recommendations.py
+│       ├── next_action.py
+│       └── presentation_mode.py
+│
+├── tests/
+├── scripts/
+├── docs/
+└── archives/
+Architecture logique
 
+L’architecture repose sur six couches principales :
 
----
+UI (controls / presentation)
+            │
+            ▼
+         models
+            │
+            ▼
+        services
+            │
+            ▼
+        obs_client
+            │
+            ▼
+            db
 
-# Structure du module principal
+Chaque couche a une responsabilité claire.
 
+Modules principaux
+app.py
 
-obspilot/
-├── controls/
-├── db/
-├── models/
-├── presentation/
-├── obs_client.py
-├── app.py
-├── config.py
-├── source_types.py
-├── init.py
-└── main.py
-
-
-Chaque dossier correspond à une responsabilité claire.
-
----
-
-# Principe architectural
-
-L’architecture repose sur une séparation claire des responsabilités :
-
-| Module | Responsabilité |
-|------|------|
-| controls | interface de contrôle |
-| presentation | rendu visuel |
-| models | état métier |
-| db | persistance |
-| obs_client | communication OBS |
-| app.py | orchestration |
-
-Principe central :
-
-**le métier ne doit pas dépendre directement de l’interface graphique.**
-
----
-
-# Module `obspilot/app.py`
-
-## Rôle
-
-Point d’assemblage principal de l’application.
-
-Responsabilités :
-
-- créer l’application Qt
-- initialiser la base de données
-- créer les objets centraux
-- connecter les composants
-- lancer les fenêtres
-
-`app.py` doit rester un **orchestrateur léger**.
-
-Il ne doit pas contenir de logique métier importante.
-
----
-
-# Module `obspilot/obs_client.py`
-
-## Rôle
-
-Interface entre OBSpilot et **OBS Studio**.
-
-Responsabilités :
-
-- gérer la connexion WebSocket
-- exposer des opérations OBS
-- fournir l’état OBS
-- encapsuler la bibliothèque `obsws-python`
-
-Règles importantes :
-
-- ne pas exposer les détails internes du client OBS
-- éviter l’accès direct aux attributs privés
-- centraliser toutes les interactions OBS ici
-
----
-
-# Module `obspilot/config.py`
-
-## Rôle
-
-Gestion de la configuration locale.
+Point d’entrée de l’application.
 
 Responsabilités :
 
-- chargement des variables `.env`
-- centralisation des paramètres
-- configuration de connexion OBS
+créer QApplication
 
-Règles :
+initialiser les composants
 
-- ne pas disperser la lecture de `.env`
-- garder ce module simple
+connecter les signaux
 
----
+lancer les fenêtres
 
-# Module `obspilot/source_types.py`
+Ce fichier doit rester simple et court.
 
-## Rôle
+models/
 
-Mapping des types de sources OBS.
+Les modèles représentent l’état métier de l’application.
 
-Responsabilités :
+Ils ne doivent pas dépendre fortement de l’interface graphique.
 
-- fournir des noms lisibles
-- mapper les types OBS internes
-- faciliter l’UI
+session.py
 
-Ce module peut évoluer pour supporter plusieurs plateformes.
+Objet central représentant l’état global :
 
----
+connexion OBS
 
-# Dossier `models/`
+layout actif
 
-## Rôle
+slide courante
 
-Contient les objets métier centraux.
+La session agit comme source de vérité.
 
-Responsabilités :
+slide_deck.py
 
-- représenter l’état de l’application
-- structurer les objets métier
-- servir de source de vérité
+Représente la collection de slides :
 
-Les modèles doivent être :
+chargement depuis dossier
 
-- simples
-- testables
-- indépendants de l’UI
+chargement depuis base
 
----
+opérations de manipulation
 
-## `models/session.py`
+presentation/
 
-Représente l’état global de l’application.
+Contient la fenêtre capturée par OBS.
 
 Responsabilités :
 
-- connexion OBS
-- layout actif
-- slide courante
-- état global de la session
+affichage visuel
 
-Ce module agit comme **source de vérité centrale**.
+layout des éléments
 
----
+rendu caméra / slides / navigateur
 
-## `models/slide_deck.py`
-
-Gestion des collections de slides.
-
-Responsabilités :
-
-- charger des slides
-- gérer l’ordre
-- manipuler les slides
-- stocker les notes associées
-
-La logique de manipulation des slides ne doit pas être dispersée dans les widgets.
-
----
-
-# Dossier `presentation/`
-
-## Rôle
-
-Gestion de la fenêtre de présentation.
-
-Cette fenêtre est capturée par OBS pour la diffusion.
-
-Responsabilités :
-
-- affichage des slides
-- affichage navigateur
-- affichage caméra
-- gestion du layout
-
----
-
-## `presentation/window.py`
+window.py
 
 Fenêtre principale de présentation.
 
-Responsabilités :
+layout_manager.py
 
-- conteneur principal d’affichage
-- gestion de la fenêtre frameless
-- interaction avec OBS
+Gère les positions des widgets selon le layout actif.
 
----
+slide_widget.py
 
-## `presentation/layout_manager.py`
+Affiche les slides.
 
-Responsable du positionnement visuel.
+camera_widget.py
 
-Responsabilités :
+Affiche l’aperçu caméra via OBS.
 
-- appliquer les layouts
-- organiser slides / caméra / contenu
+browser_widget.py
 
-Exemples de layouts :
+Navigateur web intégré.
 
-- contenu plein écran
-- caméra plein écran
-- split 50/50
-- caméra en coin
+controls/
 
----
-
-## `presentation/slide_widget.py`
-
-Affichage des slides.
+Contient l’interface utilisateur principale.
 
 Responsabilités :
 
-- afficher une image
-- adapter le rendu
-- gérer le redimensionnement
+pilotage de la session
 
----
+interactions utilisateur
 
-## `presentation/camera_widget.py`
+affichage des diagnostics et recommandations
 
-Affichage de la caméra.
-
-Responsabilités :
-
-- afficher un retour caméra
-- récupérer un screenshot OBS
-- rafraîchir l’image périodiquement
-
-Point d’attention :
-
-les appels OBS doivent rester **thread-safe**.
-
----
-
-## `presentation/browser_widget.py`
-
-Navigateur intégré.
-
-Responsabilités :
-
-- afficher du contenu web
-- simuler différents viewports
-- supporter plusieurs onglets
-
----
-
-# Dossier `controls/`
-
-## Rôle
-
-Interface de contrôle de l’application.
-
-Responsabilités :
-
-- piloter l’application
-- afficher les outils de production
-- gérer les interactions utilisateur
-
----
-
-## `controls/main_window.py`
+main_window.py
 
 Fenêtre principale de contrôle.
 
-Responsabilités :
+recording_panel.py
 
-- assembler les panneaux
-- gérer la navigation
-- connecter les actions utilisateur
+Contrôle de l’enregistrement.
 
----
+timeline_bar.py
 
-## `controls/recording_panel.py`
+Navigation visuelle entre les slides.
 
-Gestion de l’enregistrement.
-
-Responsabilités :
-
-- démarrer l’enregistrement
-- arrêter l’enregistrement
-- afficher l’état
-- afficher le chronomètre
-
----
-
-## `controls/timeline_bar.py`
-
-Navigation visuelle dans les slides.
-
-Responsabilités :
-
-- afficher les miniatures
-- permettre la sélection
-- permettre le drag-and-drop
-
----
-
-## `controls/notes_panel.py`
+notes_panel.py
 
 Éditeur de notes.
 
-Responsabilités :
-
-- afficher les notes
-- modifier les notes
-- associer les notes aux slides
-
----
-
-## `controls/bookmarks_panel.py`
+bookmarks_panel.py
 
 Gestion des favoris.
 
-Responsabilités :
-
-- enregistrer des URLs utiles
-- stocker les favoris
-- faciliter l’accès rapide
-
----
-
-## `controls/connection_dialog.py`
+connection_dialog.py
 
 Dialogue de connexion OBS.
 
-Responsabilités :
+layout_selector.py
 
-- saisir les paramètres de connexion
-- tenter la connexion
-- afficher les erreurs
+Sélecteur de layouts.
 
----
+services/
 
-## `controls/layout_selector.py`
+Les services contiennent la logique métier du copilote.
 
-Sélecteur de layout.
+Ils sont :
 
-Responsabilités :
+purs
 
-- choisir un layout
-- appliquer le layout
-- modifier l’état de session
+testables
 
----
+indépendants de l’UI
 
-# Dossier `db/`
+session_summary.py
 
-## Rôle
+Construit un snapshot de l’état courant de la session.
 
-Gestion de la persistance locale.
+diagnostics.py
 
-La base de données utilisée est **SQLite**.
+Détecte des incohérences dans la session.
 
-Responsabilités :
+recommendations.py
 
-- gestion de la connexion
-- gestion du schéma
-- gestion des données
+Produit des conseils contextuels.
 
----
+next_action.py
 
-## `db/connection.py`
+Détermine l’action prioritaire à effectuer.
 
-Connexion à SQLite.
+presentation_mode.py
 
-Responsabilités :
+Détermine le mode courant de la présentation.
 
-- ouvrir la base
-- configurer SQLite
-- centraliser la connexion
+obs_client.py
 
----
-
-## `db/schema.py`
-
-Définition du schéma.
+Encapsule la communication avec OBS.
 
 Responsabilités :
 
-- créer les tables
-- gérer les migrations
-- versionner la base
+connexion WebSocket
 
----
+récupération des scènes
 
-## `db/protocols.py`
+récupération des sources
 
-Interfaces des repositories.
+screenshots
 
-Responsabilités :
+contrôle de l’enregistrement
 
-- définir les contrats
-- améliorer la testabilité
+Ce module doit rester le point unique d’accès à OBS.
 
----
+db/
 
-## `db/repo_images.py`
-
-Gestion des images.
+Couche de persistance locale.
 
 Responsabilités :
 
-- importer des images
-- stocker les métadonnées
-- supprimer des images
+connexion SQLite
 
----
+migrations
 
-## `db/repo_exposes.py`
+repositories
 
-Gestion des exposés.
+Repositories :
 
-Responsabilités :
+images
 
-- créer des exposés
-- gérer les slides
-- gérer l’ordre
+exposés
 
----
+favoris
 
-## `db/repo_favorites.py`
+Flux de fonctionnement
+Exemple : navigation slide
+Utilisateur → Timeline
+      │
+      ▼
+Session.current_slide
+      │
+      ▼
+Signal Qt
+      │
+      ▼
+PresentationWindow.update_slide
+Exemple : copilote
+Session
+   │
+   ▼
+session_summary
+   │
+   ▼
+diagnostics / recommendations
+   │
+   ▼
+next_action
+   │
+   ▼
+UI (status bar)
+Principes d’évolution
 
-Gestion des favoris.
+Les évolutions doivent respecter :
 
-Responsabilités :
+petits changements
 
-- stocker les URLs
-- stocker les credentials
+tests systématiques
 
----
+pas de refactoring massif
 
-## `db/crypto.py`
+respect de la structure existante
 
-Chiffrement local simple.
+La logique du copilote doit rester :
 
-Responsabilités :
+explicable
 
-- protéger certaines données
-- fournir un chiffrement léger
+progressive
 
-Ce chiffrement est **pragmatique et local**, pas destiné à une sécurité forte.
+non intrusive
 
----
+Règle importante pour l’assistant
 
-# Tests
+Avant toute modification :
 
-Les tests se trouvent dans :
-tests/
+lire PROJECT_STATE.md
 
+lire ARCHITECTURE.md
 
-Objectifs :
+lire ROADMAP.md
 
-- protéger la base existante
-- vérifier les comportements critiques
-- permettre des évolutions sûres
+comprendre le code existant
 
-Les tests doivent être :
+Les modifications doivent :
 
-- rapides
-- lisibles
-- indépendants d’OBS réel
+préserver la base fonctionnelle
 
----
+éviter les refactorings massifs
 
-# Documentation
-
-Le dossier `docs/` contient :
-
-
-docs/
-├── CLAUDE.md
-├── VISION.md
-├── ARCHITECTURE.md
-├── LEARNING.md
-├── VIDEO_KNOWLEDGE.md
-├── OBS_DOMAIN.md
-└── ROADMAP.md
-
-
-Ces documents guident :
-
-- le développement
-- les connaissances métier
-- l’évolution du projet
-
----
-
-# Scripts
-
-Le dossier `scripts/` contient des scripts utilitaires.
-
-Ils doivent rester :
-
-- simples
-- courts
-- sans logique métier importante.
-
----
-
-# Archives
-
-Le dossier `archives/` contient les anciennes versions.
-
-Ces dossiers sont **historiques uniquement**.
-
-Règle stricte :
-
-**ne jamais modifier les archives sans demande explicite.**
-
----
-
-# Dépendances entre couches
-
-Organisation logique :
-
-
-controls
-↓
-models
-↓
-obs_client
-↓
-db
-
-
-presentation dépend principalement de :
-
-
-presentation → models
-presentation → obs_client
-
-
-Principes :
-
-- éviter les dépendances circulaires
-- séparer UI et métier
-- garder les modules indépendants
-
----
-
-# Principes d’évolution
-
-Toute évolution du projet doit respecter ces règles :
-
-1. préserver la base actuelle
-2. faire des changements petits
-3. éviter les refontes massives
-4. renforcer les interfaces existantes
-5. garder la logique d’apprentissage séparée
-
----
-
-# Architecture cible
-
-Sans refonte brutale, OBSpilot doit évoluer vers :
-
-- un système robuste de pilotage OBS
-- un résumé métier de session
-- une détection d’incohérences
-- des recommandations
-- une mémoire de workflow
-- un apprentissage progressif
-
----
-
-# Règle finale pour l’assistant
-
-Quand tu proposes une modification :
-
-- partir de l’architecture existante
-- respecter les responsabilités
-- proposer la solution la plus simple viable
-- expliquer les changements
-- éviter toute complexité prématurée
+rester cohérentes avec l’architecture

@@ -11,10 +11,12 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QScrollArea,
+    QVBoxLayout,
     QWidget,
 )
 
 from obspilot.models.slide_deck import SlideDeck
+from obspilot.services.cues import CueSheet, cue_color
 
 THUMB_WIDTH = 120
 THUMB_HEIGHT = 68
@@ -114,10 +116,13 @@ class TimelineBar(QScrollArea):
     slides_duplicated = Signal(list)       # indices
     insert_requested = Signal(int)         # position
 
-    def __init__(self, slide_deck: SlideDeck, parent=None):
+    def __init__(self, slide_deck: SlideDeck, cue_sheet: CueSheet | None = None,
+                 parent=None):
         super().__init__(parent)
         self._deck = slide_deck
+        self._cue_sheet = cue_sheet
         self._thumbnails: list[ThumbnailLabel] = []
+        self._cue_indicators: list[QLabel] = []
         self._current = -1
         self._selected_indices: set[int] = set()
         self._anchor_index: int = 0
@@ -153,10 +158,19 @@ class TimelineBar(QScrollArea):
         for thumb in self._thumbnails:
             thumb.deleteLater()
         self._thumbnails.clear()
+        for ind in self._cue_indicators:
+            ind.deleteLater()
+        self._cue_indicators.clear()
         self._selected_indices.clear()
 
         for slide in self._deck.slides:
-            thumb = ThumbnailLabel(slide.index, self._container)
+            # Container vertical pour thumbnail + indicateur cue
+            wrapper = QWidget(self._container)
+            wrapper_layout = QVBoxLayout(wrapper)  # noqa: F841
+            wrapper.layout().setContentsMargins(0, 0, 0, 0)
+            wrapper.layout().setSpacing(0)
+
+            thumb = ThumbnailLabel(slide.index, wrapper)
             pixmap = QPixmap(str(slide.path))
             if not pixmap.isNull():
                 scaled = pixmap.scaled(
@@ -168,10 +182,46 @@ class TimelineBar(QScrollArea):
             else:
                 thumb.setText(f"#{slide.index + 1}")
             thumb.clicked.connect(self._on_thumb_clicked)
-            self._layout.addWidget(thumb)
+            wrapper.layout().addWidget(thumb)
+
+            # Indicateur de cue
+            cue_label = QLabel(wrapper)
+            cue_label.setFixedHeight(4)
+            cue_label.setFixedWidth(THUMB_WIDTH)
+            self._apply_cue_style(cue_label, slide.index)
+            wrapper.layout().addWidget(cue_label)
+            self._cue_indicators.append(cue_label)
+
+            self._layout.addWidget(wrapper)
             self._thumbnails.append(thumb)
 
         self._layout.addStretch()
+
+    def set_cue_sheet(self, cue_sheet: CueSheet | None):
+        """Met à jour le CueSheet et rafraîchit les indicateurs."""
+        self._cue_sheet = cue_sheet
+        self.refresh_cue_indicators()
+
+    def refresh_cue_indicators(self):
+        """Rafraîchit les indicateurs de cues sur toutes les slides."""
+        for i, ind in enumerate(self._cue_indicators):
+            self._apply_cue_style(ind, i)
+
+    def _apply_cue_style(self, label: QLabel, slide_index: int):
+        """Applique le style de l'indicateur de cue."""
+        if self._cue_sheet and self._cue_sheet.has_cue(slide_index):
+            cues = self._cue_sheet.get(slide_index)
+            color = cue_color(cues[0])  # couleur du premier cue
+            label.setStyleSheet(f"background: {color}; border: none;")
+            # Tooltip avec les repères
+            tips = []
+            for c in cues:
+                from obspilot.services.cues import format_cue
+                tips.append(format_cue(c))
+            label.setToolTip("\n".join(tips))
+        else:
+            label.setStyleSheet("background: transparent; border: none;")
+            label.setToolTip("")
 
     def set_current(self, index: int):
         if 0 <= self._current < len(self._thumbnails):
