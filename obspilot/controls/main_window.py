@@ -31,6 +31,7 @@ from obspilot.models.session import ContentSource, LayoutMode, Session
 from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
+from obspilot.services.next_action import determine_next_action, format_next_action
 from obspilot.services.recommendations import format_recommendations, get_recommendations
 from obspilot.services.session_summary import build_session_summary
 
@@ -699,8 +700,9 @@ class ControlWindow(QMainWindow):
         self._diag_label.setStyleSheet(f"color: {color}; padding: 0 8px;")
         self._diag_label.setText(" | ".join(parts))
 
-        # Tooltip : diagnostics + recommandations
-        tooltip_parts = []
+        # Tooltip : action suivante + diagnostics + recommandations
+        action = determine_next_action(summary)
+        tooltip_parts = [format_next_action(action)]
         if warnings:
             tooltip_parts.append(format_warnings(warnings))
         if recs:
