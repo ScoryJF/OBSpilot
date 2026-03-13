@@ -26,10 +26,12 @@ from obspilot.controls.connection_dialog import ConnectionDialog
 from obspilot.controls.layout_selector import LayoutSelector
 from obspilot.controls.notes_panel import NotesPanel
 from obspilot.controls.recording_panel import RecordingPanel
+from obspilot.controls.source_panel import SourcePanel
 from obspilot.controls.timeline_bar import TimelineBar
 from obspilot.models.session import ContentSource, LayoutMode, Session
 from obspilot.models.slide_deck import SlideDeck
 from obspilot.obs_client import OBSClient
+from obspilot.services.setup_config import SetupConfig
 from obspilot.services.cues import CueSheet, format_driving_notes
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
 from obspilot.services.next_action import determine_next_action, format_next_action
@@ -61,6 +63,7 @@ class ControlWindow(QMainWindow):
                  favorite_repo: FavoriteRepoProtocol | None = None,
                  cue_repo: CueRepoProtocol | None = None,
                  library_dir: Path | None = None,
+                 setup_config: SetupConfig | None = None,
                  parent=None):
         super().__init__(parent)
         self.session = session
@@ -73,6 +76,7 @@ class ControlWindow(QMainWindow):
         self._favorite_repo = favorite_repo
         self._cue_repo = cue_repo
         self._library_dir = library_dir
+        self._setup_config = setup_config or SetupConfig()
 
         self.setWindowTitle("OBSpilot — Contrôle")
         self.resize(900, 600)
@@ -164,35 +168,10 @@ class ControlWindow(QMainWindow):
         main_layout.addWidget(source_bar_widget)
         self._focus_hidden_widgets.append(source_bar_widget)
 
-        # Sélection source caméra
-        camera_bar_widget = QWidget()
-        camera_bar = QHBoxLayout(camera_bar_widget)
-        camera_bar.setContentsMargins(0, 0, 0, 0)
-        camera_label = QLabel("Source caméra :")
-        camera_label.setStyleSheet("color: #aaa;")
-        self._camera_combo = QComboBox()
-        self._camera_combo.setStyleSheet(
-            "QComboBox { background: #3a3a3a; color: #ddd; "
-            "padding: 4px; border: 1px solid #555; }"
-        )
-        self._camera_combo.setMinimumWidth(200)
-        self._camera_combo.addItem("— Aucune —", "")
-        self._camera_combo.currentIndexChanged.connect(self._on_camera_source_changed)
-
-        self._refresh_camera_btn = QPushButton("↻")
-        self._refresh_camera_btn.setToolTip("Rafraîchir les sources")
-        self._refresh_camera_btn.setStyleSheet(
-            "QPushButton { background: #555; color: white; "
-            "padding: 4px 8px; border: none; }"
-        )
-        self._refresh_camera_btn.clicked.connect(self._refresh_camera_sources)
-
-        camera_bar.addWidget(camera_label)
-        camera_bar.addWidget(self._camera_combo)
-        camera_bar.addWidget(self._refresh_camera_btn)
-        camera_bar.addStretch()
-        main_layout.addWidget(camera_bar_widget)
-        self._focus_hidden_widgets.append(camera_bar_widget)
+        # Sélection des sources OBS (main, caméra, overlay)
+        self._source_panel = SourcePanel(self.obs_client, self._setup_config)
+        main_layout.addWidget(self._source_panel)
+        self._focus_hidden_widgets.append(self._source_panel)
 
         # Section Exposés
         if self._expose_repo is not None:
@@ -372,8 +351,9 @@ class ControlWindow(QMainWindow):
         self.session.slide_changed.connect(self._on_slide_changed)
         self.session.content_source_changed.connect(self._on_content_source_changed)
         self.obs_client.connected.connect(lambda: self._set_connected(True))
-        self.obs_client.connected.connect(self._refresh_camera_sources)
+        self.obs_client.connected.connect(self._source_panel.refresh)
         self.obs_client.disconnected.connect(lambda: self._set_connected(False))
+        self._source_panel.sources_changed.connect(self._on_sources_changed)
         self.obs_client.error.connect(self._on_obs_error)
         self._timeline.slide_clicked.connect(self._goto_slide)
         self._bookmarks_panel.url_selected.connect(self._on_bookmark_selected)
@@ -544,40 +524,12 @@ class ControlWindow(QMainWindow):
         if self.presentation_window and self.presentation_window.browser_widget:
             self.presentation_window.browser_widget.navigate_to(url)
 
-    # -- Source caméra ---------------------------------------------------
+    # -- Sources OBS -----------------------------------------------------
 
-    def _refresh_camera_sources(self):
-        """Recharge la liste des sources disponibles depuis OBS."""
-        current = self._camera_combo.currentData()
-        # Fallback : source mémorisée si aucune sélection active
-        if not current:
-            settings = QSettings("OBSpilot", "OBSpilot")
-            current = settings.value("prefs/camera_source", "")
-
-        self._camera_combo.blockSignals(True)
-        self._camera_combo.clear()
-        self._camera_combo.addItem("— Aucune —", "")
-
-        if self.obs_client.is_connected:
-            sources = self.obs_client.get_input_list()
-            for name in sources:
-                self._camera_combo.addItem(name, name)
-
-            # Restaurer la sélection précédente si toujours disponible
-            if current:
-                idx = self._camera_combo.findData(current)
-                if idx >= 0:
-                    self._camera_combo.setCurrentIndex(idx)
-
-        self._camera_combo.blockSignals(False)
-        # Appliquer la sélection courante
-        self._on_camera_source_changed(self._camera_combo.currentIndex())
-
-    def _on_camera_source_changed(self, index: int):
-        """Applique le changement de source caméra au widget de preview."""
-        source_name = self._camera_combo.currentData() or ""
+    def _on_sources_changed(self):
+        """Réagit au changement de sources dans le panneau."""
         if self._camera_widget:
-            self._camera_widget.source_name = source_name
+            self._camera_widget.source_name = self._source_panel.camera_source
 
     # -- Exposés ---------------------------------------------------------
 
@@ -888,9 +840,6 @@ class ControlWindow(QMainWindow):
         settings = QSettings("OBSpilot", "OBSpilot")
         # Layout
         settings.setValue("prefs/layout", self.session.layout.name)
-        # Source caméra
-        camera = self._camera_combo.currentData() or ""
-        settings.setValue("prefs/camera_source", camera)
         # Dernier dossier de slides
         if self.slide_deck.folder is not None:
             settings.setValue("prefs/last_slide_folder", str(self.slide_deck.folder))

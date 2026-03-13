@@ -87,6 +87,17 @@ def main():
     # Reste disponible pour preview dans ControlWindow (future intégration)
     camera = CameraWidget(obs_client)
 
+    # Configuration persistante (JSON)
+    from obspilot.services.auto_setup import detect_sources, run_auto_setup
+    from obspilot.services.obs_composition import (
+        apply_scene_layout,
+        log_setup_report,
+        validate_obs_setup,
+    )
+    from obspilot.services.setup_config import load_config, save_config
+
+    setup_config = load_config()
+
     # Fenêtre contrôle
     control = ControlWindow(
         session=session,
@@ -99,22 +110,12 @@ def main():
         favorite_repo=favorite_repo,
         cue_repo=cue_repo,
         library_dir=library_dir,
+        setup_config=setup_config,
     )
 
     # Polling caméra pour preview de contrôle (pas pour le rendu OBS)
     obs_client.connected.connect(camera.start_polling)
     obs_client.disconnected.connect(camera.stop_polling)
-
-    # Auto-setup + validation OBS à la connexion
-    from obspilot.services.auto_setup import detect_sources, run_auto_setup
-    from obspilot.services.obs_composition import (
-        apply_scene_layout,
-        log_setup_report,
-        validate_obs_setup,
-    )
-    from obspilot.services.setup_config import load_config, save_config
-
-    setup_config = load_config()
 
     def _on_obs_connected():
         # Détection automatique des sources manquantes (non-destructif)
@@ -164,6 +165,19 @@ def main():
             )
 
     session.layout_changed.connect(_on_layout_changed)
+
+    # Changement de sources → re-appliquer le layout + auto-setup
+    def _on_sources_changed():
+        if obs_client.is_connected:
+            run_auto_setup(obs_client, setup_config)
+            apply_scene_layout(
+                obs_client, setup_config.scene_name,
+                setup_config.main_source, setup_config.camera_source,
+                session.layout,
+                top_right_source=setup_config.top_right_source,
+            )
+
+    control._source_panel.sources_changed.connect(_on_sources_changed)
 
     # Fermer la DB proprement à la fermeture de l'app
     app.aboutToQuit.connect(close_db)
