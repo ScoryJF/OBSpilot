@@ -249,14 +249,25 @@ def _make_obs_client_with_kinds(
     connected: bool = True,
     inputs_by_kind: dict[str | None, list[str]] | None = None,
 ) -> MagicMock:
-    """Mock OBSClient avec get_input_list filtrable par kind."""
+    """Mock OBSClient avec get_input_list filtrable par kind.
+
+    get_input_list(None) retourne toutes les sources (union des kinds).
+    get_input_list(kind) retourne les sources de ce kind.
+    """
     client = MagicMock()
     client.is_connected = connected
 
     if inputs_by_kind is None:
         inputs_by_kind = {}
 
+    # Construire la liste complète (kind=None)
+    all_inputs = []
+    for sources in inputs_by_kind.values():
+        all_inputs.extend(sources)
+
     def _get_input_list(kind=None):
+        if kind is None:
+            return all_inputs
         return inputs_by_kind.get(kind, [])
 
     client.get_input_list.side_effect = _get_input_list
@@ -286,9 +297,12 @@ class TestDetectSources:
 
         assert detected.get("camera_source") == "Webcam HD"
 
-    def test_does_not_overwrite_existing_main(self):
+    def test_does_not_overwrite_existing_valid_main(self):
+        """Ne remplace pas une source existante et valide dans OBS."""
         client = _make_obs_client_with_kinds(
-            inputs_by_kind={"window_capture": ["Autre Fenêtre"]},
+            inputs_by_kind={
+                "window_capture": ["Mon Choix", "Autre Fenêtre"],
+            },
         )
         config = SetupConfig(main_source="Mon Choix")
 
@@ -296,9 +310,10 @@ class TestDetectSources:
 
         assert "main_source" not in detected
 
-    def test_does_not_overwrite_existing_camera(self):
+    def test_does_not_overwrite_existing_valid_camera(self):
+        """Ne remplace pas une caméra existante et valide dans OBS."""
         client = _make_obs_client_with_kinds(
-            inputs_by_kind={"dshow_input": ["Autre Cam"]},
+            inputs_by_kind={"dshow_input": ["Ma Webcam", "Autre Cam"]},
         )
         config = SetupConfig(camera_source="Ma Webcam")
 
@@ -306,11 +321,42 @@ class TestDetectSources:
 
         assert "camera_source" not in detected
 
-    def test_no_detection_when_all_fields_set(self):
+    def test_redetects_when_main_source_missing_in_obs(self):
+        """Ré-détecte si la source configurée n'existe plus dans OBS."""
+        client = _make_obs_client_with_kinds(
+            inputs_by_kind={"window_capture": ["Nouvelle Fenêtre"]},
+        )
+        config = SetupConfig(main_source="Ancienne Source Disparue")
+
+        detected = detect_sources(client, config)
+
+        assert detected["main_source"] == "Nouvelle Fenêtre"
+
+    def test_redetects_when_camera_source_missing_in_obs(self):
+        """Ré-détecte la caméra si la source configurée n'existe plus."""
+        client = _make_obs_client_with_kinds(
+            inputs_by_kind={"dshow_input": ["Nouvelle Cam"]},
+        )
+        config = SetupConfig(camera_source="Vieille Webcam")
+
+        detected = detect_sources(client, config)
+
+        assert detected["camera_source"] == "Nouvelle Cam"
+
+    def test_no_redetect_if_no_replacement_available(self):
+        """Si la source configurée est absente et aucune alternative, pas de détection."""
+        client = _make_obs_client_with_kinds(inputs_by_kind={})
+        config = SetupConfig(main_source="Source Fantôme")
+
+        detected = detect_sources(client, config)
+
+        assert "main_source" not in detected
+
+    def test_no_detection_when_all_fields_valid(self):
         client = _make_obs_client_with_kinds(
             inputs_by_kind={
-                "window_capture": ["Win1"],
-                "dshow_input": ["Cam1"],
+                "window_capture": ["Existing"],
+                "dshow_input": ["ExistingCam"],
             },
         )
         config = SetupConfig(main_source="Existing", camera_source="ExistingCam")

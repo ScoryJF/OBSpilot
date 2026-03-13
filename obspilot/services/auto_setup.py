@@ -39,21 +39,34 @@ class AutoSetupResult:
 
 
 def detect_sources(obs_client: OBSClient, config: SetupConfig) -> dict[str, str]:
-    """Détecte les sources OBS disponibles pour compléter les champs vides du config.
+    """Détecte les sources OBS disponibles pour compléter ou corriger le config.
 
-    Ne touche pas aux champs déjà renseignés (non-destructif).
+    Ré-détecte si :
+    - le champ est vide
+    - la source configurée n'existe pas dans OBS (introuvable)
+
+    Ne touche pas aux champs dont la source existe dans OBS.
     Retourne un dict des champs complétés {field_name: source_name}.
     Ne modifie pas le config — l'appelant décide de l'appliquer.
     """
     if not obs_client.is_connected:
         return {}
 
+    all_inputs = obs_client.get_input_list()
     detected: dict[str, str] = {}
 
     for role, kinds in _ROLE_KINDS.items():
-        # Ne pas écraser un choix existant
-        if getattr(config, role, ""):
+        current = getattr(config, role, "")
+
+        # Source valide → ne pas toucher
+        if current and current in all_inputs:
             continue
+
+        if current:
+            logger.info(
+                "Source configurée « %s » (%s) introuvable, ré-détection",
+                current, role,
+            )
 
         # Chercher le premier input disponible parmi les kinds prioritaires
         for kind in kinds:
