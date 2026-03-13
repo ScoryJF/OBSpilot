@@ -18,6 +18,7 @@ class OBSClient(QObject):
     disconnected = Signal()
     error = Signal(str)
     screenshot_ready = Signal(bytes)  # PNG bytes
+    _screenshot_connection_lost = Signal()  # thread-safe bridge → main thread
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -29,6 +30,11 @@ class OBSClient(QObject):
         self._reconnect_timer = QTimer(self)
         self._reconnect_timer.setInterval(_RECONNECT_INTERVAL_MS)
         self._reconnect_timer.timeout.connect(self._attempt_reconnect)
+
+        # Le worker screenshot tourne dans un QThread — il ne doit jamais appeler
+        # _handle_connection_lost directement (QTimer.start interdit hors main thread).
+        # Ce signal queued-connection sert de pont thread-safe.
+        self._screenshot_connection_lost.connect(self._handle_connection_lost)
 
     @property
     def is_connected(self) -> bool:
@@ -125,7 +131,11 @@ class OBSClient(QObject):
     @staticmethod
     def _is_connection_error(exc: Exception) -> bool:
         """Heuristique simple pour détecter une perte de connexion."""
+        import json
         if isinstance(exc, (ConnectionError, OSError, BrokenPipeError)):
+            return True
+        # WebSocket mort → réponse vide → JSONDecodeError
+        if isinstance(exc, json.JSONDecodeError):
             return True
         name = type(exc).__name__
         return "WebSocket" in name or "Connection" in name
@@ -236,7 +246,9 @@ class OBSClient(QObject):
                     "Connexion OBS perdue",
                     "Screenshot impossible : connexion OBS perdue",
                 )
-                self._handle_connection_lost()
+                # Pont thread-safe : le worker tourne dans un QThread,
+                # _handle_connection_lost doit s'exécuter sur le main thread.
+                self._screenshot_connection_lost.emit()
             elif "No source" in str(e) or "not found" in str(e).lower():
                 self._set_screenshot_error(
                     f"Source introuvable : {source_name}",

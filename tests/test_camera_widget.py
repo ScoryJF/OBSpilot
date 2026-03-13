@@ -22,6 +22,9 @@ def obs_client(qapp):
     """OBSClient mocké."""
     client = MagicMock()
     client.is_connected = True
+    # Défauts sûrs pour éviter que les workers chaînés ne reçoivent un MagicMock
+    client.get_screenshot.return_value = None
+    client._last_screenshot_error = "mock"
     return client
 
 

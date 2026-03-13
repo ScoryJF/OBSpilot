@@ -76,6 +76,10 @@ class CameraWidget(QLabel):
         self._stats_last_log: float = 0.0
         self._stats_interval: float = 5.0  # Log toutes les 5 secondes
 
+        # Écoute les changements de connexion OBS pour arrêter/reprendre le polling
+        self._obs_client.disconnected.connect(self._on_obs_disconnected)
+        self._obs_client.connected.connect(self._on_obs_reconnected)
+
     @property
     def source_name(self) -> str:
         return self._source_name
@@ -92,11 +96,27 @@ class CameraWidget(QLabel):
     def stop_polling(self):
         self._polling_active = False
 
+    def _on_obs_disconnected(self):
+        """OBS déconnecté — le polling s'arrête naturellement (pas de spin inutile)."""
+        if self._polling_active:
+            logger.debug("Preview caméra: polling suspendu (OBS déconnecté)")
+
+    def _on_obs_reconnected(self):
+        """OBS reconnecté — reprend le polling s'il était actif."""
+        if self._polling_active:
+            logger.debug("Preview caméra: reprise du polling après reconnexion")
+            self._in_error = False
+            self._request_next_frame()
+
     def _request_next_frame(self):
         """Lance la capture suivante si le polling est actif."""
         if not self._polling_active:
             return
-        if not self._source_name or not self._obs_client.is_connected:
+        if not self._obs_client.is_connected:
+            # OBS déconnecté — le signal connected relancera le polling.
+            return
+        if not self._source_name:
+            # Source pas encore assignée (auto-détection en cours) — retry court.
             QTimer.singleShot(_RETRY_DELAY_MS, self._request_next_frame)
             return
         if self._worker and self._worker.isRunning():
@@ -118,7 +138,7 @@ class CameraWidget(QLabel):
             QTimer.singleShot(delay, self._request_next_frame)
 
     def _log_stats_if_due(self):
-        """Logue les stats de capture toutes les _stats_interval secondes (DEBUG)."""
+        """Logue les stats de capture toutes les _stats_interval secondes."""
         now = time.monotonic()
         if now - self._stats_last_log < self._stats_interval:
             return

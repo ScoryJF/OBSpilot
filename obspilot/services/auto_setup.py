@@ -53,6 +53,10 @@ def detect_sources(obs_client: OBSClient, config: SetupConfig) -> dict[str, str]
         return {}
 
     all_inputs = obs_client.get_input_list()
+    if not all_inputs:
+        # OBS connecté mais liste vide → probablement pas encore prêt (code 207).
+        # Ne pas ré-détecter pour éviter d'écraser des sources valides.
+        return {}
     detected: dict[str, str] = {}
 
     for role, kinds in _ROLE_KINDS.items():

@@ -142,6 +142,9 @@ def main():
         # Rafraîchir le panneau de sources (reflète détection + auto-setup)
         control._source_panel.refresh()
 
+        # Mettre à jour la source caméra pour la preview
+        camera.source_name = setup_config.camera_source
+
         # Feedback visuel dans la status bar
         parts = []
         if result.scene_created:
@@ -190,6 +193,7 @@ def main():
     def _on_sources_changed():
         if obs_client.is_connected:
             run_auto_setup(obs_client, setup_config)
+            camera.source_name = setup_config.camera_source
             apply_scene_layout(
                 obs_client, setup_config.scene_name,
                 setup_config.main_source, setup_config.camera_source,
