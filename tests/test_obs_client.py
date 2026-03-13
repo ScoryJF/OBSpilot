@@ -216,6 +216,88 @@ class TestAutoReconnect:
         connected_client._stop_reconnect()
 
 
+class TestScreenshot:
+
+    def test_get_screenshot_passes_quality(self, connected_client):
+        """get_screenshot inclut toujours quality=-1 (requis obsws-python >= 1.8)."""
+        mock_resp = MagicMock()
+        mock_resp.image_data = "data:image/png;base64,iVBORw0KGgo="
+        connected_client._client.get_source_screenshot.return_value = mock_resp
+
+        connected_client.get_screenshot("TestSource", 640, 360)
+
+        connected_client._client.get_source_screenshot.assert_called_once_with(
+            name="TestSource",
+            img_format="png",
+            width=640,
+            height=360,
+            quality=-1,
+        )
+
+    def test_get_screenshot_returns_bytes(self, connected_client):
+        """get_screenshot retourne les bytes PNG décodés."""
+        import base64
+        png_data = b"\x89PNG_fake"
+        b64 = base64.b64encode(png_data).decode()
+        mock_resp = MagicMock()
+        mock_resp.image_data = f"data:image/png;base64,{b64}"
+        connected_client._client.get_source_screenshot.return_value = mock_resp
+
+        result = connected_client.get_screenshot("Src")
+        assert result == png_data
+
+    def test_get_screenshot_disconnected(self, client):
+        """get_screenshot retourne None et set l'erreur si déconnecté."""
+        result = client.get_screenshot("Src")
+        assert result is None
+        assert client._last_screenshot_error == "OBS non connecté"
+
+    def test_get_screenshot_connection_lost(self, connected_client, qtbot):
+        """get_screenshot détecte une perte de connexion."""
+        connected_client._client.get_source_screenshot.side_effect = ConnectionError("lost")
+        with qtbot.waitSignal(connected_client.disconnected, timeout=1000):
+            result = connected_client.get_screenshot("Src")
+        assert result is None
+        assert connected_client._last_screenshot_error == "Connexion OBS perdue"
+        assert connected_client.is_connected is False
+        connected_client._stop_reconnect()
+
+    def test_get_screenshot_source_not_found(self, connected_client):
+        """get_screenshot signale une source introuvable."""
+        connected_client._client.get_source_screenshot.side_effect = RuntimeError(
+            "No source was found by the name of BadSrc"
+        )
+        result = connected_client.get_screenshot("BadSrc")
+        assert result is None
+        assert "introuvable" in connected_client._last_screenshot_error
+        assert "BadSrc" in connected_client._last_screenshot_error
+
+    def test_get_screenshot_api_error(self, connected_client):
+        """get_screenshot signale une erreur API générique."""
+        connected_client._client.get_source_screenshot.side_effect = TypeError("missing arg")
+        result = connected_client.get_screenshot("Src")
+        assert result is None
+        assert "Impossible" in connected_client._last_screenshot_error
+
+    def test_get_screenshot_clears_error_on_success(self, connected_client):
+        """get_screenshot efface l'erreur précédente en cas de succès."""
+        connected_client._last_screenshot_error = "ancienne erreur"
+
+        mock_resp = MagicMock()
+        mock_resp.image_data = "data:image/png;base64,iVBORw0KGgo="
+        connected_client._client.get_source_screenshot.return_value = mock_resp
+
+        connected_client.get_screenshot("Src")
+        assert connected_client._last_screenshot_error is None
+
+    def test_request_screenshot_emits_error(self, connected_client, qtbot):
+        """request_screenshot émet error si la capture échoue."""
+        connected_client._client.get_source_screenshot.side_effect = TypeError("bad")
+        with qtbot.waitSignal(connected_client.error, timeout=1000) as blocker:
+            connected_client.request_screenshot("Src")
+        assert "Impossible" in blocker.args[0]
+
+
 class TestConnectionLossDetection:
 
     def test_get_record_status_detects_connection_error(self, connected_client, qtbot):
