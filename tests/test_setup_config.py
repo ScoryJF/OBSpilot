@@ -109,14 +109,14 @@ class TestSaveConfig:
 
 
 class TestMigrationFromEnv:
-    """Migration depuis les constantes .env."""
+    """Migration depuis les variables d'environnement (.env)."""
 
     def test_missing_file_triggers_migration(self, tmp_path, monkeypatch):
-        # Simuler les valeurs .env
-        monkeypatch.setattr("obspilot.config.OBS_SCENE", "EnvScene")
-        monkeypatch.setattr("obspilot.config.OBS_MAIN_SOURCE", "EnvMain")
-        monkeypatch.setattr("obspilot.config.OBS_CAMERA_SOURCE", "EnvCam")
-        monkeypatch.setattr("obspilot.config.OBS_TOP_RIGHT_SOURCE", "EnvOverlay")
+        # Simuler les valeurs .env via os.getenv
+        monkeypatch.setenv("OBS_SCENE", "EnvScene")
+        monkeypatch.setenv("OBS_MAIN_SOURCE", "EnvMain")
+        monkeypatch.setenv("OBS_CAMERA_SOURCE", "EnvCam")
+        monkeypatch.setenv("OBS_TOP_RIGHT_SOURCE", "EnvOverlay")
 
         config_file = tmp_path / "config.json"
         config = load_config(config_file)
@@ -125,3 +125,15 @@ class TestMigrationFromEnv:
         assert config.main_source == "EnvMain"
         assert config.camera_source == "EnvCam"
         assert config.top_right_source == "EnvOverlay"
+
+    def test_no_env_returns_defaults(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("OBS_SCENE", raising=False)
+        monkeypatch.delenv("OBS_MAIN_SOURCE", raising=False)
+        monkeypatch.delenv("OBS_CAMERA_SOURCE", raising=False)
+        monkeypatch.delenv("OBS_TOP_RIGHT_SOURCE", raising=False)
+
+        config_file = tmp_path / "config.json"
+        config = load_config(config_file)
+
+        assert config.scene_name == "OBSpilot"
+        assert config.main_source == ""

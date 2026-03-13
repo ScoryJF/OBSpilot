@@ -80,22 +80,26 @@ def save_config(config: SetupConfig, config_path: Path | None = None) -> bool:
 
 
 def _migrate_from_env() -> SetupConfig:
-    """Crée un SetupConfig initial depuis les valeurs .env (si disponibles)."""
-    try:
-        from obspilot.config import (
-            OBS_CAMERA_SOURCE,
-            OBS_MAIN_SOURCE,
-            OBS_SCENE,
-            OBS_TOP_RIGHT_SOURCE,
-        )
+    """Crée un SetupConfig initial depuis les valeurs .env (si disponibles).
+
+    Lit directement les variables d'environnement (chargées par dotenv dans config.py).
+    """
+    import os
+
+    scene = os.getenv("OBS_SCENE", "")
+    main = os.getenv("OBS_MAIN_SOURCE", "")
+    camera = os.getenv("OBS_CAMERA_SOURCE", "")
+    top_right = os.getenv("OBS_TOP_RIGHT_SOURCE", "")
+
+    # Si au moins une valeur est définie, c'est une migration
+    if scene or main or camera or top_right:
         config = SetupConfig(
-            scene_name=OBS_SCENE,
-            main_source=OBS_MAIN_SOURCE,
-            camera_source=OBS_CAMERA_SOURCE,
-            top_right_source=OBS_TOP_RIGHT_SOURCE,
+            scene_name=scene or "OBSpilot",
+            main_source=main,
+            camera_source=camera,
+            top_right_source=top_right,
         )
         logger.info("Configuration migrée depuis .env")
         return config
-    except ImportError:
-        logger.debug("Migration .env impossible, utilisation des défauts")
-        return SetupConfig()
+
+    return SetupConfig()
