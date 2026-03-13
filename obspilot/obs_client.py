@@ -407,6 +407,61 @@ class OBSClient(QObject):
                 return False
         return False
 
+    # -- Création de scènes et items -----------------------------------------
+
+    def create_scene(self, scene_name: str) -> bool:
+        """Crée une nouvelle scène dans OBS. Retourne True si succès."""
+        if self._client:
+            try:
+                self._client.create_scene(scene_name)
+                return True
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning("Impossible de créer la scène « %s » — %s",
+                                   scene_name, e)
+                return False
+        return False
+
+    def create_scene_item(
+        self, scene_name: str, source_name: str, enabled: bool = True,
+    ) -> int | None:
+        """Ajoute une source existante à une scène. Retourne le sceneItemId ou None."""
+        if self._client:
+            try:
+                resp = self._client.create_scene_item(
+                    scene_name, source_name, enabled,
+                )
+                return resp.scene_item_id
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning(
+                        "Impossible d'ajouter « %s » à la scène « %s » — %s",
+                        source_name, scene_name, e,
+                    )
+                return None
+        return None
+
+    def set_current_program_scene(self, scene_name: str) -> bool:
+        """Change la scène programme active dans OBS. Retourne True si succès."""
+        if self._client:
+            try:
+                self._client.set_current_program_scene(scene_name)
+                return True
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning(
+                        "Impossible de changer la scène programme vers « %s » — %s",
+                        scene_name, e,
+                    )
+                return False
+        return False
+
     # -- Paramètres vidéo ----------------------------------------------------
 
     def get_video_settings(self) -> dict | None:

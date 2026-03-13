@@ -105,27 +105,50 @@ def main():
     obs_client.connected.connect(camera.start_polling)
     obs_client.disconnected.connect(camera.stop_polling)
 
-    # Validation setup OBS + application du layout initial à la connexion
-    from obspilot.config import (
-        OBS_CAMERA_SOURCE,
-        OBS_MAIN_SOURCE,
-        OBS_SCENE,
-        OBS_TOP_RIGHT_SOURCE,
-    )
+    # Auto-setup + validation OBS à la connexion
+    from obspilot.services.auto_setup import detect_sources, run_auto_setup
     from obspilot.services.obs_composition import (
         apply_scene_layout,
         log_setup_report,
         validate_obs_setup,
     )
+    from obspilot.services.setup_config import load_config, save_config
+
+    setup_config = load_config()
 
     def _on_obs_connected():
-        report = validate_obs_setup(obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE)
+        # Détection automatique des sources manquantes (non-destructif)
+        detected = detect_sources(obs_client, setup_config)
+        if detected:
+            for role, source in detected.items():
+                setattr(setup_config, role, source)
+                logger.info("Auto-détection : %s → « %s »", role, source)
+            save_config(setup_config)
+
+        # Auto-setup : crée la scène et ajoute les sources si nécessaire
+        result = run_auto_setup(obs_client, setup_config)
+        if result.scene_created:
+            logger.info("Auto-setup : scène créée")
+        for src in result.sources_added:
+            logger.info("Auto-setup : source « %s » ajoutée", src)
+        for w in result.warnings:
+            logger.warning("Auto-setup : %s", w)
+        for e in result.errors:
+            logger.error("Auto-setup : %s", e)
+
+        # Validation transitoire post-setup
+        report = validate_obs_setup(
+            obs_client, setup_config.scene_name,
+            setup_config.main_source, setup_config.camera_source,
+        )
         log_setup_report(report)
+
         if report.all_ok:
             apply_scene_layout(
-                obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE,
+                obs_client, setup_config.scene_name,
+                setup_config.main_source, setup_config.camera_source,
                 session.layout,
-                top_right_source=OBS_TOP_RIGHT_SOURCE,
+                top_right_source=setup_config.top_right_source,
             )
 
     obs_client.connected.connect(_on_obs_connected)
@@ -134,9 +157,10 @@ def main():
     def _on_layout_changed(mode):
         if obs_client.is_connected:
             apply_scene_layout(
-                obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE,
+                obs_client, setup_config.scene_name,
+                setup_config.main_source, setup_config.camera_source,
                 mode,
-                top_right_source=OBS_TOP_RIGHT_SOURCE,
+                top_right_source=setup_config.top_right_source,
             )
 
     session.layout_changed.connect(_on_layout_changed)
