@@ -1,8 +1,16 @@
 # CLAUDE.md
 
+## Contexte requis
+
+Avant toute modification du code, lire et comprendre :
+
+- `docs/CONTEXT_PACK.md`
+
+Ce document définit le contexte, les règles et l’ordre de lecture de la documentation du projet.
+
 ## Projet
 
-OBSpilot est un projet Python destiné à piloter et optimiser la production vidéo avec OBS (Open Broadcaster Software).
+**OBSPilot** est un projet Python destiné à piloter et optimiser la production vidéo avec **OBS (Open Broadcaster Software)**.
 
 Le projet doit rester **minimaliste, fonctionnel et évolutif**.
 
@@ -46,11 +54,75 @@ Ne jamais casser la base fonctionnelle.
 Le projet doit toujours pouvoir :
 
 - se connecter à OBS
-- lire l’état OBS
-- piloter scènes et sources
+- lire l’état d’OBS
+- piloter les scènes et les sources
 - fonctionner sans système d’apprentissage
 
 Le système d’apprentissage est **optionnel et progressif**.
+
+---
+
+# Architecture générale
+
+Le système doit respecter la séparation suivante :
+
+
+UI → state machine → layout engine → OBS adapter
+
+
+Responsabilités :
+
+UI  
+déclenche des intentions utilisateur
+
+State machine  
+gère les transitions de mode
+
+Layout engine  
+calcule la configuration visuelle
+
+OBS adapter  
+exécute les commandes OBS
+
+La logique métier ne doit **jamais être mélangée aux appels OBS**.
+
+---
+
+# Système de layout
+
+Le système de layout est basé sur trois concepts :
+
+### LayoutMode
+
+Intention utilisateur ou système.
+
+Exemples :
+
+- SCREEN
+- CAMERA_CORNER
+- FULL_CAMERA
+
+### LayoutSpec
+
+Configuration calculée pour la scène OBS.
+
+Elle décrit :
+
+- quelles sources sont visibles
+- position et taille des sources
+- overlays actifs
+
+### apply_scene_layout()
+
+Fonction responsable **uniquement d'appliquer** le layout à OBS.
+
+Pipeline :
+
+
+LayoutMode → LayoutSpec → commandes OBS
+
+
+Le calcul du layout doit rester **pur et testable sans OBS**.
 
 ---
 
@@ -67,9 +139,72 @@ Quand tu proposes une modification :
 
 ---
 
+# Guardrails pour l’IA
+
+## Ne pas créer de complexité inutile
+
+Éviter :
+
+- les abstractions prématurées
+- les patterns complexes
+- les frameworks inutiles
+
+Le projet doit rester **facile à comprendre pour un humain**.
+
+---
+
+## Éviter les fichiers géants
+
+Si un fichier dépasse environ **400–500 lignes**, envisager une séparation logique.
+
+Ne jamais transformer un module simple en **fichier monolithique difficile à maintenir**.
+
+---
+
+## Ne pas dupliquer la logique OBS
+
+Toute interaction avec OBS doit passer par :
+
+
+obspilot/obs_client.py
+
+
+ou une couche dédiée.
+
+La logique OBS ne doit pas être copiée dans :
+
+- la UI
+- les services
+- les tests
+
+---
+
+## Ne pas déplacer les responsabilités
+
+Éviter de mettre :
+
+- la logique métier dans la UI
+- la logique OBS dans les services métier
+- la logique d’apprentissage dans le cœur du système
+
+---
+
+## Refactor sécurisé
+
+Les refactors doivent être :
+
+- incrémentaux
+- testés
+- compatibles avec l’existant
+
+Ne jamais réécrire une grande partie du projet sans justification claire.
+
+---
+
 # Archives
 
-Les dossiers suivants sont des références historiques :
+Les dossiers suivants sont des **références historiques** :
+
 
 archives/v1_archive
 archives/v2_archive
@@ -89,6 +224,8 @@ Les tests doivent rester :
 - simples
 - indépendants d’OBS réel
 
+Les appels OBS doivent être **mockés** dans les tests.
+
 Si une modification casse un test, expliquer pourquoi.
 
 ---
@@ -106,6 +243,7 @@ Tu dois progressivement devenir expert dans :
 
 Les connaissances techniques sont documentées dans :
 
+
 docs/VIDEO_KNOWLEDGE.md
 
 
@@ -121,6 +259,7 @@ Le système doit progressivement apprendre :
 
 Le fonctionnement de l’apprentissage est défini dans :
 
+
 docs/LEARNING.md
 
 
@@ -134,6 +273,7 @@ Ne pas proposer de refonte complète sans justification claire.
 
 Les règles métier et les connaissances du domaine OBS sont définies dans :
 
+
 docs/OBS_DOMAIN.md
 
 
@@ -143,7 +283,7 @@ Toute évolution liée à OBS doit respecter ce document.
 
 # Style de code
 
-Python simple et lisible.
+Utiliser un **Python simple et lisible**.
 
 Toujours privilégier :
 
@@ -157,4 +297,3 @@ Toujours privilégier :
 - la sur-ingénierie
 - les abstractions inutiles
 - les dépendances non nécessaires
-
