@@ -12,3 +12,9 @@ load_dotenv(_env_path)
 OBS_HOST: str = os.getenv("OBS_HOST", "localhost")
 OBS_PORT: int = int(os.getenv("OBS_PORT", "4455"))
 OBS_PASSWORD: str = os.getenv("OBS_PASSWORD", "")
+
+# Scène OBS dédiée à la composition finale
+OBS_SCENE: str = os.getenv("OBS_SCENE", "OBSpilot")
+# Sources dans la scène dédiée
+OBS_MAIN_SOURCE: str = os.getenv("OBS_MAIN_SOURCE", "OBSpilot - Présentation")
+OBS_CAMERA_SOURCE: str = os.getenv("OBS_CAMERA_SOURCE", "")

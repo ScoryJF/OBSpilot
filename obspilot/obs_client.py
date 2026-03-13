@@ -23,6 +23,7 @@ class OBSClient(QObject):
         super().__init__(parent)
         self._client: obs.ReqClient | None = None
         self._last_params: tuple[str, int, str] | None = None
+        self._last_screenshot_error: str | None = None
 
         self._reconnect_timer = QTimer(self)
         self._reconnect_timer.setInterval(_RECONNECT_INTERVAL_MS)
@@ -106,6 +107,12 @@ class OBSClient(QObject):
         name = type(exc).__name__
         return "WebSocket" in name or "Connection" in name
 
+    def _set_screenshot_error(self, user_msg: str, log_fmt: str, *log_args):
+        """Positionne l'erreur screenshot et logue WARNING (une seule fois par erreur distincte)."""
+        if self._last_screenshot_error != user_msg:
+            logger.warning(log_fmt, *log_args)
+        self._last_screenshot_error = user_msg
+
     # -- Enregistrement -----------------------------------------------------
 
     def start_record(self):
@@ -163,35 +170,68 @@ class OBSClient(QObject):
 
     # -- Screenshots --------------------------------------------------------
 
-    def get_screenshot(self, source_name: str, width: int = 0, height: int = 0) -> bytes | None:
-        """Récupère un screenshot PNG d'une source OBS (synchrone).
+    def get_screenshot(
+        self,
+        source_name: str,
+        width: int = 0,
+        height: int = 0,
+        *,
+        img_format: str = "png",
+        img_quality: int = -1,
+    ) -> bytes | None:
+        """Récupère un screenshot d'une source OBS (synchrone).
 
-        Retourne les bytes PNG ou None en cas d'erreur.
+        Args:
+            img_format: "png" (lossless) ou "jpeg" (plus rapide pour preview).
+            img_quality: Qualité JPEG (1-100), -1 pour défaut.
+
+        Retourne les bytes image ou None en cas d'erreur.
         Thread-safe : n'émet aucun signal.
         """
         if not self._client:
+            self._set_screenshot_error("OBS non connecté",
+                                       "Screenshot impossible : OBS non connecté")
             return None
         try:
             resp = self._client.get_source_screenshot(
                 name=source_name,
-                img_format="png",
+                img_format=img_format,
                 width=width,
                 height=height,
-                quality=-1,
+                quality=img_quality,
             )
             img_data = resp.image_data
             if img_data.startswith("data:"):
                 img_data = img_data.split(",", 1)[1]
+            self._last_screenshot_error = None
             return base64.b64decode(img_data)
-        except Exception:
-            logger.debug("Échec screenshot source=%s", source_name, exc_info=True)
+        except Exception as e:
+            if self._is_connection_error(e):
+                self._set_screenshot_error(
+                    "Connexion OBS perdue",
+                    "Screenshot impossible : connexion OBS perdue",
+                )
+                self._handle_connection_lost()
+            elif "No source" in str(e) or "not found" in str(e).lower():
+                self._set_screenshot_error(
+                    f"Source introuvable : {source_name}",
+                    "Source OBS introuvable : %s", source_name,
+                )
+            else:
+                self._set_screenshot_error(
+                    f"Impossible de capturer la source : {source_name}",
+                    "Capture impossible pour source=%s — %s: %s",
+                    source_name, type(e).__name__, e,
+                )
             return None
 
     def request_screenshot(self, source_name: str, width: int = 0, height: int = 0):
-        """Demande un screenshot d'une source OBS. Émet screenshot_ready avec les bytes PNG."""
+        """Demande un screenshot d'une source OBS. Émet screenshot_ready ou error."""
         png_bytes = self.get_screenshot(source_name, width, height)
         if png_bytes is not None:
             self.screenshot_ready.emit(png_bytes)
+        elif self._last_screenshot_error:
+            self.error.emit(self._last_screenshot_error)
 
     # -- Scènes -------------------------------------------------------------
 
@@ -239,6 +279,83 @@ class OBSClient(QObject):
                     self._handle_connection_lost()
                 else:
                     logger.warning("Impossible de récupérer la scène courante",
+                                   exc_info=True)
+                return None
+        return None
+
+    def scene_exists(self, scene_name: str) -> bool:
+        """Vérifie si une scène existe dans OBS."""
+        return scene_name in self.get_scene_list()
+
+    def get_scene_item_list(self, scene_name: str) -> list[dict]:
+        """Retourne les items d'une scène avec leurs métadonnées.
+
+        Chaque item contient au minimum 'sceneItemId' et 'sourceName'.
+        """
+        if self._client:
+            try:
+                resp = self._client.get_scene_item_list(scene_name)
+                return resp.scene_items
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning("Impossible de récupérer les items de la scène %s",
+                                   scene_name, exc_info=True)
+                return []
+        return []
+
+    def get_scene_item_id(self, scene_name: str, source_name: str) -> int | None:
+        """Récupère l'ID d'un scene item par son nom de source."""
+        if self._client:
+            try:
+                resp = self._client.get_scene_item_id(scene_name, source_name)
+                return resp.scene_item_id
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.debug("Scene item introuvable : %s dans %s — %s",
+                                 source_name, scene_name, e)
+                return None
+        return None
+
+    def get_scene_item_transform(self, scene_name: str, item_id: int) -> dict | None:
+        """Récupère le transform d'un scene item (lecture seule)."""
+        if self._client:
+            try:
+                resp = self._client.get_scene_item_transform(scene_name, item_id)
+                return resp.scene_item_transform
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning("Impossible de récupérer le transform de l'item %d",
+                                   item_id, exc_info=True)
+                return None
+        return None
+
+    # -- Paramètres vidéo ----------------------------------------------------
+
+    def get_video_settings(self) -> dict | None:
+        """Récupère la résolution du canvas OBS.
+
+        Retourne un dict avec 'base_width' et 'base_height', ou None.
+        """
+        if self._client:
+            try:
+                resp = self._client.get_video_settings()
+                return {
+                    "base_width": resp.base_width,
+                    "base_height": resp.base_height,
+                    "output_width": resp.output_width,
+                    "output_height": resp.output_height,
+                }
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning("Impossible de récupérer les paramètres vidéo",
                                    exc_info=True)
                 return None
         return None

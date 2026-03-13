@@ -92,8 +92,18 @@ def main():
     )
 
     # Démarrer le polling caméra quand connecté
-    obs_client.connected.connect(lambda: camera.start_polling(500))
+    obs_client.connected.connect(camera.start_polling)
     obs_client.disconnected.connect(camera.stop_polling)
+
+    # Validation du setup OBS à la connexion (lecture seule, aucun transform)
+    from obspilot.config import OBS_CAMERA_SOURCE, OBS_MAIN_SOURCE, OBS_SCENE
+    from obspilot.services.obs_composition import log_setup_report, validate_obs_setup
+
+    def _validate_obs_setup():
+        report = validate_obs_setup(obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE)
+        log_setup_report(report)
+
+    obs_client.connected.connect(_validate_obs_setup)
 
     # Fermer la DB proprement à la fermeture de l'app
     app.aboutToQuit.connect(close_db)
