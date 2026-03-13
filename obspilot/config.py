@@ -15,6 +15,7 @@ OBS_PASSWORD: str = os.getenv("OBS_PASSWORD", "")
 
 # Scène OBS dédiée à la composition finale
 OBS_SCENE: str = os.getenv("OBS_SCENE", "OBSpilot")
-# Sources dans la scène dédiée
+# Sources dans la scène dédiée (items de scène OBS indépendants)
 OBS_MAIN_SOURCE: str = os.getenv("OBS_MAIN_SOURCE", "OBSpilot - Présentation")
 OBS_CAMERA_SOURCE: str = os.getenv("OBS_CAMERA_SOURCE", "")
+OBS_TOP_RIGHT_SOURCE: str = os.getenv("OBS_TOP_RIGHT_SOURCE", "")

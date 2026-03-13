@@ -1,6 +1,6 @@
 """Tests pour la sélection de source caméra dans ControlWindow."""
 
-from unittest.mock import MagicMock, PropertyMock
+from unittest.mock import MagicMock
 
 import pytest
 from PySide6.QtCore import QObject, Signal
@@ -46,8 +46,6 @@ class FakePresentationWindow:
     """PresentationWindow minimal pour les tests."""
 
     def __init__(self):
-        self.camera_widget = MagicMock()
-        self.camera_widget.source_name = ""
         self.slide_widget = None
         self.browser_widget = None
 
@@ -60,7 +58,14 @@ def obs_client(qapp):
 
 
 @pytest.fixture
-def control(obs_client, qapp):
+def camera_widget():
+    cam = MagicMock()
+    cam.source_name = ""
+    return cam
+
+
+@pytest.fixture
+def control(obs_client, camera_widget, qapp):
     session = Session()
     slide_deck = SlideDeck()
     pres = FakePresentationWindow()
@@ -69,6 +74,7 @@ def control(obs_client, qapp):
         obs_client=obs_client,
         slide_deck=slide_deck,
         presentation_window=pres,
+        camera_widget=camera_widget,
     )
     return win
 
@@ -111,8 +117,7 @@ class TestCameraSourceCombo:
 
         control._camera_combo.setCurrentIndex(1)  # "Webcam HD"
 
-        camera = control.presentation_window.camera_widget
-        camera.__setattr__("source_name", "Webcam HD")
+        assert control._camera_widget.source_name == "Webcam HD"
 
     def test_selection_none_sets_empty(self, control, obs_client):
         """Sélectionner 'Aucune' vide le source_name."""
@@ -123,8 +128,7 @@ class TestCameraSourceCombo:
         control._camera_combo.setCurrentIndex(1)  # Webcam
         control._camera_combo.setCurrentIndex(0)  # Aucune
 
-        camera = control.presentation_window.camera_widget
-        assert camera.source_name == ""
+        assert control._camera_widget.source_name == ""
 
     def test_refresh_preserves_selection(self, control, obs_client):
         """Le rafraîchissement conserve la sélection si la source existe toujours."""

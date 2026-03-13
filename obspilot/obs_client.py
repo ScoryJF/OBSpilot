@@ -22,6 +22,7 @@ class OBSClient(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._client: obs.ReqClient | None = None
+        self._screenshot_client: obs.ReqClient | None = None
         self._last_params: tuple[str, int, str] | None = None
         self._last_screenshot_error: str | None = None
 
@@ -44,10 +45,19 @@ class OBSClient(QObject):
         try:
             self._client = obs.ReqClient(host=host, port=port, password=password)
             self._last_params = (host, port, password)
+            # Client dédié screenshots (thread-safe : évite le mélange de réponses)
+            try:
+                self._screenshot_client = obs.ReqClient(
+                    host=host, port=port, password=password,
+                )
+            except Exception:
+                logger.warning("Client screenshot dédié non disponible, fallback partagé")
+                self._screenshot_client = None
             logger.info("Connecté à OBS %s:%s", host, port)
             self.connected.emit()
         except Exception as e:
             self._client = None
+            self._screenshot_client = None
             logger.error("Connexion OBS échouée %s:%s — %s", host, port, e)
             self.error.emit(str(e))
 
@@ -55,6 +65,12 @@ class OBSClient(QObject):
         """Déconnexion volontaire du serveur OBS."""
         self._stop_reconnect()
         self._last_params = None
+        if self._screenshot_client:
+            try:
+                self._screenshot_client.base_client.ws.close()
+            except Exception:
+                logger.debug("Erreur fermeture WebSocket screenshot", exc_info=True)
+            self._screenshot_client = None
         if self._client:
             try:
                 self._client.base_client.ws.close()
@@ -70,6 +86,7 @@ class OBSClient(QObject):
         if self._client is None:
             return
         self._client = None
+        self._screenshot_client = None
         logger.warning("Connexion OBS perdue")
         self.disconnected.emit()
         self._start_reconnect()
@@ -93,6 +110,12 @@ class OBSClient(QObject):
         host, port, password = self._last_params
         try:
             self._client = obs.ReqClient(host=host, port=port, password=password)
+            try:
+                self._screenshot_client = obs.ReqClient(
+                    host=host, port=port, password=password,
+                )
+            except Exception:
+                self._screenshot_client = None
             self._stop_reconnect()
             logger.info("Reconnecté à OBS %s:%s", host, port)
             self.connected.emit()
@@ -186,14 +209,16 @@ class OBSClient(QObject):
             img_quality: Qualité JPEG (1-100), -1 pour défaut.
 
         Retourne les bytes image ou None en cas d'erreur.
-        Thread-safe : n'émet aucun signal.
+        Thread-safe : utilise un client WebSocket dédié pour éviter le
+        mélange de réponses avec les appels du main thread.
         """
-        if not self._client:
+        client = self._screenshot_client or self._client
+        if not client:
             self._set_screenshot_error("OBS non connecté",
                                        "Screenshot impossible : OBS non connecté")
             return None
         try:
-            resp = self._client.get_source_screenshot(
+            resp = client.get_source_screenshot(
                 name=source_name,
                 img_format=img_format,
                 width=width,
@@ -334,6 +359,53 @@ class OBSClient(QObject):
                                    item_id, exc_info=True)
                 return None
         return None
+
+    def set_scene_item_transform(
+        self, scene_name: str, item_id: int, transform: dict,
+    ) -> bool:
+        """Applique un transform à un scene item.
+
+        Args:
+            transform: dict avec les clés OBS (positionX, positionY,
+                       boundsType, boundsWidth, boundsHeight, etc.)
+
+        Retourne True si succès, False sinon.
+        """
+        if self._client:
+            try:
+                self._client.set_scene_item_transform(
+                    scene_name, item_id, transform,
+                )
+                return True
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning("Impossible d'appliquer le transform à l'item %d — %s",
+                                   item_id, e)
+                return False
+        return False
+
+    def set_scene_item_enabled(
+        self, scene_name: str, item_id: int, enabled: bool,
+    ) -> bool:
+        """Active ou désactive un scene item (visibilité dans la scène OBS)."""
+        if self._client:
+            try:
+                self._client.set_scene_item_enabled(
+                    scene_name, item_id, enabled,
+                )
+                return True
+            except Exception as e:
+                if self._is_connection_error(e):
+                    self._handle_connection_lost()
+                else:
+                    logger.warning(
+                        "Impossible de changer la visibilité de l'item %d — %s",
+                        item_id, e,
+                    )
+                return False
+        return False
 
     # -- Paramètres vidéo ----------------------------------------------------
 

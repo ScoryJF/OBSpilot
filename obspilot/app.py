@@ -1,4 +1,11 @@
-"""Application principale OBSpilot v3 — Studio intégré."""
+"""Application principale OBSpilot v3 — Studio intégré.
+
+Architecture preview / rendu OBS :
+- PresentationWindow : contenu seul (slides/navigateur), capturé par OBS
+- Scène OBS : composition finale avec sources indépendantes (contenu + caméra)
+- ControlWindow : panneau de contrôle, jamais capturé par OBS
+- obs_composition : pilote les items de la scène OBS (positions, visibilité)
+"""
 
 import logging
 import sys
@@ -63,20 +70,22 @@ def main():
     obs_client = OBSClient()
     slide_deck = SlideDeck()
 
-    # Fenêtre présentation (frameless, capturée par OBS)
+    # Fenêtre présentation — contenu seul (capturé par OBS comme source principale)
+    # La caméra n'est PAS dans cette fenêtre — c'est un item de scène OBS distinct
     presentation = PresentationWindow(session)
 
-    # Widgets de présentation
-    camera = CameraWidget(obs_client, parent=presentation)
     slide = SlideWidget(parent=presentation)
     browser = BrowserWidget(parent=presentation)
 
-    presentation.set_camera_widget(camera)
     presentation.set_slide_widget(slide)
     presentation.set_browser_widget(browser)
 
-    # Layout manager
+    # Layout manager — gère uniquement quel contenu est affiché
     layout_mgr = LayoutManager(presentation, session)  # noqa: F841
+
+    # CameraWidget — outil de contrôle, PAS dans la fenêtre capturée par OBS
+    # Reste disponible pour preview dans ControlWindow (future intégration)
+    camera = CameraWidget(obs_client)
 
     # Fenêtre contrôle
     control = ControlWindow(
@@ -84,6 +93,7 @@ def main():
         obs_client=obs_client,
         slide_deck=slide_deck,
         presentation_window=presentation,
+        camera_widget=camera,
         image_repo=image_repo,
         expose_repo=expose_repo,
         favorite_repo=favorite_repo,
@@ -91,19 +101,45 @@ def main():
         library_dir=library_dir,
     )
 
-    # Démarrer le polling caméra quand connecté
+    # Polling caméra pour preview de contrôle (pas pour le rendu OBS)
     obs_client.connected.connect(camera.start_polling)
     obs_client.disconnected.connect(camera.stop_polling)
 
-    # Validation du setup OBS à la connexion (lecture seule, aucun transform)
-    from obspilot.config import OBS_CAMERA_SOURCE, OBS_MAIN_SOURCE, OBS_SCENE
-    from obspilot.services.obs_composition import log_setup_report, validate_obs_setup
+    # Validation setup OBS + application du layout initial à la connexion
+    from obspilot.config import (
+        OBS_CAMERA_SOURCE,
+        OBS_MAIN_SOURCE,
+        OBS_SCENE,
+        OBS_TOP_RIGHT_SOURCE,
+    )
+    from obspilot.services.obs_composition import (
+        apply_scene_layout,
+        log_setup_report,
+        validate_obs_setup,
+    )
 
-    def _validate_obs_setup():
+    def _on_obs_connected():
         report = validate_obs_setup(obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE)
         log_setup_report(report)
+        if report.all_ok:
+            apply_scene_layout(
+                obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE,
+                session.layout,
+                top_right_source=OBS_TOP_RIGHT_SOURCE,
+            )
 
-    obs_client.connected.connect(_validate_obs_setup)
+    obs_client.connected.connect(_on_obs_connected)
+
+    # Changement de layout → piloter la scène OBS (pas la preview)
+    def _on_layout_changed(mode):
+        if obs_client.is_connected:
+            apply_scene_layout(
+                obs_client, OBS_SCENE, OBS_MAIN_SOURCE, OBS_CAMERA_SOURCE,
+                mode,
+                top_right_source=OBS_TOP_RIGHT_SOURCE,
+            )
+
+    session.layout_changed.connect(_on_layout_changed)
 
     # Fermer la DB proprement à la fermeture de l'app
     app.aboutToQuit.connect(close_db)

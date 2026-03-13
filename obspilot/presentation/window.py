@@ -1,5 +1,8 @@
 """Fenêtre de présentation (frameless) — capturée par OBS.
 
+Contient uniquement le contenu (slides/navigateur).
+La caméra est un item de scène OBS distinct, piloté par obs_composition.
+
 Déplaçable par drag n'importe où, redimensionnable par les bords/coins.
 """
 
@@ -57,7 +60,6 @@ class PresentationWindow(QWidget):
         self.setStyleSheet("background-color: black;")
         self.setMouseTracking(True)
 
-        self._camera_widget = None
         self._slide_widget = None
         self._browser_widget = None
         self._layout_manager = None
@@ -71,10 +73,6 @@ class PresentationWindow(QWidget):
         self._resize_edge = 0
         self._resize_origin_geo = QRect()
 
-    def set_camera_widget(self, widget):
-        self._camera_widget = widget
-        widget.setParent(self)
-
     def set_slide_widget(self, widget):
         self._slide_widget = widget
         widget.setParent(self)
@@ -85,10 +83,6 @@ class PresentationWindow(QWidget):
 
     def set_layout_manager(self, manager):
         self._layout_manager = manager
-
-    @property
-    def camera_widget(self):
-        return self._camera_widget
 
     @property
     def slide_widget(self):

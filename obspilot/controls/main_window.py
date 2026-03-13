@@ -33,7 +33,11 @@ from obspilot.obs_client import OBSClient
 from obspilot.services.cues import CueSheet, format_driving_notes
 from obspilot.services.diagnostics import Severity, format_warnings, run_diagnostics
 from obspilot.services.next_action import determine_next_action, format_next_action
-from obspilot.services.presentation_mode import determine_mode_with_history, format_mode, PresentationMode
+from obspilot.services.presentation_mode import (
+    PresentationMode,
+    determine_mode_with_history,
+    format_mode,
+)
 from obspilot.services.recommendations import format_recommendations, get_recommendations
 from obspilot.services.session_summary import build_session_summary
 
@@ -51,6 +55,7 @@ class ControlWindow(QMainWindow):
 
     def __init__(self, session: Session, obs_client: OBSClient, slide_deck: SlideDeck,
                  presentation_window=None,
+                 camera_widget=None,
                  image_repo: ImageRepoProtocol | None = None,
                  expose_repo: ExposeRepoProtocol | None = None,
                  favorite_repo: FavoriteRepoProtocol | None = None,
@@ -62,6 +67,7 @@ class ControlWindow(QMainWindow):
         self.obs_client = obs_client
         self.slide_deck = slide_deck
         self.presentation_window = presentation_window
+        self._camera_widget = camera_widget
         self._image_repo = image_repo
         self._expose_repo = expose_repo
         self._favorite_repo = favorite_repo
@@ -311,6 +317,14 @@ class ControlWindow(QMainWindow):
         main_layout.addStretch()
 
         # Docks
+        # Preview caméra (outil de contrôle — distinct du rendu OBS)
+        if isinstance(self._camera_widget, QWidget):
+            self._camera_dock = QDockWidget("Preview caméra")
+            self._camera_dock.setWidget(self._camera_widget)
+            self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._camera_dock)
+        else:
+            self._camera_dock = None
+
         # Timeline
         self._timeline = TimelineBar(self.slide_deck, cue_sheet=self.cue_sheet)
         timeline_dock = QDockWidget("Timeline")
@@ -560,10 +574,10 @@ class ControlWindow(QMainWindow):
         self._on_camera_source_changed(self._camera_combo.currentIndex())
 
     def _on_camera_source_changed(self, index: int):
-        """Applique le changement de source caméra."""
+        """Applique le changement de source caméra au widget de preview."""
         source_name = self._camera_combo.currentData() or ""
-        if self.presentation_window and self.presentation_window.camera_widget:
-            self.presentation_window.camera_widget.source_name = source_name
+        if self._camera_widget:
+            self._camera_widget.source_name = source_name
 
     # -- Exposés ---------------------------------------------------------
 
