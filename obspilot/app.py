@@ -10,6 +10,8 @@ Architecture preview / rendu OBS :
 import logging
 import sys
 
+logger = logging.getLogger("obspilot")
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
@@ -136,6 +138,24 @@ def main():
             logger.warning("Auto-setup : %s", w)
         for e in result.errors:
             logger.error("Auto-setup : %s", e)
+
+        # Rafraîchir le panneau de sources (reflète détection + auto-setup)
+        control._source_panel.refresh()
+
+        # Feedback visuel dans la status bar
+        parts = []
+        if result.scene_created:
+            parts.append("scène créée")
+        if result.sources_added:
+            parts.append(f"{len(result.sources_added)} source(s) ajoutée(s)")
+        if detected:
+            parts.append(f"{len(detected)} source(s) détectée(s)")
+        if result.warnings:
+            parts.append(f"{len(result.warnings)} avertissement(s)")
+        if parts:
+            control.show_setup_status("Auto-setup : " + ", ".join(parts))
+        elif result.ok:
+            control.show_setup_status("Setup OBS OK")
 
         # Validation transitoire post-setup
         report = validate_obs_setup(

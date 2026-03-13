@@ -531,6 +531,10 @@ class ControlWindow(QMainWindow):
         if self._camera_widget:
             self._camera_widget.source_name = self._source_panel.camera_source
 
+    def show_setup_status(self, message: str, duration_ms: int = 5000):
+        """Affiche un message d'auto-setup dans la status bar."""
+        self._statusbar.showMessage(message, duration_ms)
+
     # -- Exposés ---------------------------------------------------------
 
     def _refresh_expose_combo(self):
