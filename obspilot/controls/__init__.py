@@ -1,0 +1,1 @@
+"""Fenêtre de contrôle OBSpilot."""

@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pip list:*)",
+      "Bash(git init:*)",
+      "Bash(.venv/Scripts/python -m pytest:*)",
+      "Bash(wc:*)",
+      "Bash(python:*)",
+      "Bash(winget install:*)",
+      "Bash(git add:*)",
+      "Bash(git tag:*)",
+      "Bash(git push:*)"
+    ]
+  }
+}
